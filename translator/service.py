@@ -184,7 +184,11 @@ def inspect_project(
     expected_game = mf_game or sq_game
     eff_game = expected_game or req_game
 
-    if mf_game and sq_game and mf_game != sq_game:
+    if sq.get("error"):
+        compatible = False
+        stop_reason = f"CORRUPT_SQLITE: {sq['error']}"
+        next_action = "inspect_or_recover"
+    elif mf_game and sq_game and mf_game != sq_game:
         compatible = False
         stop_reason = f"GAME_PROFILE_CONFLICT: manifest={mf_game} sqlite={sq_game}"
         next_action = "inspect_or_recover"
@@ -196,6 +200,13 @@ def inspect_project(
         compatible = False
         stop_reason = "GAME_PROFILE_MISSING"
         next_action = "specify_game_profile"
+    else:
+        try:
+            canonicalize_game_id(eff_game)
+        except ValueError as exc:
+            compatible = False
+            stop_reason = f"UNKNOWN_GAME_PROFILE: {exc}"
+            next_action = "provide_valid_game"
 
     if xml_path is not None:
         xp = Path(xml_path)

@@ -224,8 +224,13 @@ class WorkerServer:
 
     def _check_generation(self, params: dict[str, Any], sess: Any) -> None:
         exp_gen = params.get("expected_generation")
-        if exp_gen is not None and int(exp_gen) != sess.generation:
-            raise WorkerError("conflict", f"stale generation: expected={exp_gen} active={sess.generation}")
+        if exp_gen is not None:
+            try:
+                exp_gen_int = int(exp_gen)
+            except (TypeError, ValueError) as exc:
+                raise WorkerError("bad_request", f"invalid expected_generation: {exp_gen}") from exc
+            if exp_gen_int != sess.generation:
+                raise WorkerError("conflict", f"stale generation: expected={exp_gen_int} active={sess.generation}")
         exp_pid = str(params.get("expected_project_id") or "").strip()
         if exp_pid and sess.project_id and exp_pid != sess.project_id:
             raise WorkerError("conflict", f"project_id mismatch: expected={exp_pid} active={sess.project_id}")
@@ -364,6 +369,8 @@ class WorkerServer:
         temp_file: Path | None = None
         if not task_id:
             raise WorkerError("bad_request", "task_id is required")
+        if "/" in task_id or "\\" in task_id or ".." in task_id or "\x00" in task_id:
+            raise WorkerError("bad_request", f"invalid task_id: {task_id}")
         if not resp_path and isinstance(inline_resp, dict):
             ans_dir = sess.work_dir / "state" / "answers"
             ans_dir.mkdir(parents=True, exist_ok=True)

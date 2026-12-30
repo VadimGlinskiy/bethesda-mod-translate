@@ -278,6 +278,40 @@ class TestBmtP1(unittest.TestCase):
             with scoped_game_profile("fallout4", profiles=cfg) as fo4:
                 self.assertNotIn("skyrim", fo4.bdd_path.lower())
 
+    def test_tenth_person_corrupt_sqlite_invalid_game_bad_gen_and_task_id(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="bmt_10p2_") as td:
+            root = Path(td)
+            wd = root / "w"
+            (wd / "state").mkdir(parents=True)
+            xml = root / "m.xml"
+            xml.write_bytes(b"<DocumentElement/>")
+            sha = hashlib.sha256(xml.read_bytes()).hexdigest()
+
+            # 1. Corrupt sqlite must NOT report compatible=True
+            (wd / "manifest.json").write_text(json.dumps({"game": "skyrim", "source_xml_sha256": sha}), encoding="utf-8")
+            (wd / "state" / "project.sqlite").write_bytes(b"NOT_A_VALID_SQLITE_DB" * 10)
+            r_cor = inspect_project(wd)
+            self.assertFalse(r_cor["compatible"])
+            self.assertIn("CORRUPT_SQLITE", r_cor["stop_reason"])
+
+            # 2. Non-canonical manifest game (e.g. 123) must NOT report compatible=True
+            (wd / "state" / "project.sqlite").unlink()
+            (wd / "manifest.json").write_text(json.dumps({"game": 123, "source_xml_sha256": sha}), encoding="utf-8")
+            r_bad_g = inspect_project(wd)
+            self.assertFalse(r_bad_g["compatible"])
+            self.assertIn("UNKNOWN_GAME_PROFILE", r_bad_g["stop_reason"])
+
+            # 3. Worker bad expected_generation & task_id traversal -> bad_request (not internal_error)
+            (wd / "manifest.json").write_text(json.dumps({"game": "skyrim", "project_id": "p1", "source_xml_sha256": sha}), encoding="utf-8")
+            ws = _make_worker()
+            ws._project_open({"work_dir": str(wd), "xml_path": str(xml), "game": "skyrim", "read_only": False})
+            with self.assertRaises(WorkerError) as ctx_gen:
+                ws._task_next({"expected_generation": "abc"})
+            self.assertEqual(ctx_gen.exception.code, "bad_request")
+            with self.assertRaises(WorkerError) as ctx_tid:
+                ws._task_submit({"task_id": "../../escaped", "response": {"translations": {}}})
+            self.assertEqual(ctx_tid.exception.code, "bad_request")
+
 
 if __name__ == "__main__":
     unittest.main()
