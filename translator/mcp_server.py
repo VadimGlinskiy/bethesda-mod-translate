@@ -182,7 +182,7 @@ class McpStdioServer:
                 continue
             resolved = Path(str(raw)).resolve()
             if not any(resolved == root or root in resolved.parents for root in self.allowed_roots):
-                return f"path outside allowed_roots for '{key}': {resolved}"
+                return f"path outside allowed_roots for '{key}': {resolved} (add --allowed-root \"{resolved.parent}\")"
         return None
 
     def _call_worker(self, method: str, params: dict[str, Any]) -> dict[str, Any]:

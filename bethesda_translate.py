@@ -111,6 +111,14 @@ def main(argv: list[str] | None = None) -> int:
             if args[i].startswith("--allowed-root="):
                 roots.append(Path(args[i].split("=", 1)[1]))
             i += 1
+        default_work = ROOT / "work"
+        if roots:
+            extra_roots = [default_work]
+            if ROOT.name == "bethesda-translate" and ROOT.parent.name == "dist":
+                extra_roots.append(ROOT.parents[1] / "work")
+            for er in extra_roots:
+                if er not in roots:
+                    roots.append(er)
         return McpStdioServer(profiles=config, allowed_roots=roots).run()
 
     if args[0] == "--list-games":
