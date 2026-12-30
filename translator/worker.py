@@ -521,53 +521,6 @@ class WorkerServer:
             }
         return None
 
-    def _get_or_build_glossary_fts(self, sess: Any, dec_path: Path) -> Path | None:
-        """Build or reuse a derived SQLite FTS5 cache for glossary_decisions.json keyed by (mtime_ns, size)."""
-        import sqlite3
-        sig = file_stat_sig(dec_path)
-        if sig == (0, -1):
-            return None
-        sig_str = f"{sig[0]}:{sig[1]}"
-        fts_path = sess.work_dir / "state" / "glossary_fts.sqlite"
-        if fts_path.is_file():
-            try:
-                conn = sqlite3.connect(fts_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1.0)
-                try:
-                    row = conn.execute("SELECT value FROM meta WHERE key = 'sig'").fetchone()
-                    if row and str(row[0]) == sig_str:
-                        return fts_path
-                finally:
-                    conn.close()
-            except sqlite3.Error:
-                pass
-        if sess.read_only:
-            return None
-        try:
-            raw = json.loads(dec_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        entries = raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])
-        tmp = fts_path.with_name(f"glossary_fts.sqlite.{os.getpid()}.tmp")
-        try:
-            conn = sqlite3.connect(str(tmp))
-            try:
-                conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
-                conn.execute("CREATE VIRTUAL TABLE entries_fts USING fts5(blob, payload UNINDEXED)")
-                rows = [
-                    (json.dumps(item, ensure_ascii=False).lower(), json.dumps(item, ensure_ascii=False))
-                    for item in entries
-                ]
-                conn.executemany("INSERT INTO entries_fts(blob, payload) VALUES (?, ?)", rows)
-                conn.execute("INSERT INTO meta(key, value) VALUES ('sig', ?)", (sig_str,))
-                conn.commit()
-            finally:
-                conn.close()
-            os.replace(tmp, fts_path)
-            return fts_path
-        except sqlite3.Error:
-            tmp.unlink(missing_ok=True)
-            return None
-
     def _lookup_one(self, sess: Any, query: str, source: str, limit: int) -> dict[str, Any]:
         query_l = query.strip().lower()
         if not query_l:
@@ -577,49 +530,30 @@ class WorkerServer:
         if source in ("glossary", "all"):
             dec_path = sess.work_dir / "state" / "glossary_decisions.json"
             if dec_path.is_file():
-                fts_used = False
-                fts_path = self._get_or_build_glossary_fts(sess, dec_path)
-                if fts_path is not None:
-                    import sqlite3
+                ck = CacheKey(
+                    game=sess.game,
+                    project_id=sess.project_id,
+                    xml_sha256=sess.source_xml_sha256,
+                    kind="glossary_decisions_index",
+                    subkey="v1",
+                    glossary_sig=file_stat_sig(dec_path),
+                    sqlite_sig=(0, 0),
+                    bdd_sig=(0, 0),
+                )
+                indexed = self.cache.get(ck)
+                if indexed is None:
                     try:
-                        conn = sqlite3.connect(fts_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1.0)
-                        try:
-                            fts_q = '"' + query_l.replace('"', '""') + '"'
-                            rows = conn.execute(
-                                "SELECT payload FROM entries_fts WHERE entries_fts MATCH ? LIMIT ?",
-                                (fts_q, limit),
-                            ).fetchall()
-                            matches = [json.loads(r[0]) for r in rows]
-                            fts_used = True
-                        finally:
-                            conn.close()
-                    except (sqlite3.Error, ValueError):
-                        fts_used = False
-                if not fts_used:
-                    ck = CacheKey(
-                        game=sess.game,
-                        project_id=sess.project_id,
-                        xml_sha256=sess.source_xml_sha256,
-                        kind="glossary_decisions_index",
-                        subkey="v1",
-                        glossary_sig=file_stat_sig(dec_path),
-                        sqlite_sig=(0, 0),
-                        bdd_sig=(0, 0),
-                    )
-                    indexed = self.cache.get(ck)
-                    if indexed is None:
-                        try:
-                            raw = json.loads(dec_path.read_text(encoding="utf-8"))
-                        except (OSError, ValueError) as exc:
-                            raise WorkerError("internal_error", f"cannot read glossary_decisions.json: {exc}") from exc
-                        entries = raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])
-                        indexed = [(json.dumps(item, ensure_ascii=False).lower(), item) for item in entries]
-                        self.cache.set(ck, indexed)
-                    for blob, item in indexed:
-                        if query_l in blob:
-                            matches.append(item)
-                            if len(matches) >= limit:
-                                break
+                        raw = json.loads(dec_path.read_text(encoding="utf-8"))
+                    except (OSError, ValueError) as exc:
+                        raise WorkerError("internal_error", f"cannot read glossary_decisions.json: {exc}") from exc
+                    entries = raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])
+                    indexed = [(json.dumps(item, ensure_ascii=False).lower(), item) for item in entries]
+                    self.cache.set(ck, indexed)
+                for blob, item in indexed:
+                    if query_l in blob:
+                        matches.append(item)
+                        if len(matches) >= limit:
+                            break
 
         bdd_matches: list[dict[str, str]] = []
         if source in ("bdd", "all") and sess.profile is not None and sess.profile.bdd_path:
