@@ -118,7 +118,11 @@ def validate_record_translation(
             text.encode('cp1251')
         except UnicodeEncodeError:
             errors.append('cp1251_encoding')
-    if champ != 'SCTX' and (grup, champ) not in book_text_fields and (' !' in text or ' ?' in text):
+    if (
+        champ != 'SCTX'
+        and (grup, champ) not in book_text_fields
+        and ((' !' in text and ' !' not in original) or (' ?' in text and ' ?' not in original))
+    ):
         errors.append('space_before_punctuation')
     if (grup, champ) in book_text_fields or tag_check_all:
         if _tag_tokens(original) != _tag_tokens(text):

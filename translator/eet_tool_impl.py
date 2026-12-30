@@ -3631,7 +3631,11 @@ def run_audit(work_dir: Path):
             except UnicodeEncodeError as ex:
                 cp_err.append((i, g, c, str(ex)))
                 add_issue('cp1251_encoding', 'error', i, e, 'Перевод не кодируется в cp1251.', {'error': str(ex)})
-        if c != 'SCTX' and (g, c) not in BOOK_TEXT_FIELDS and (' !' in t or ' ?' in t):
+        if (
+            c != 'SCTX'
+            and (g, c) not in BOOK_TEXT_FIELDS
+            and ((' !' in t and ' !' not in o) or (' ?' in t and ' ?' not in o))
+        ):
             space_err.append((i, g, c, t[:80]))
             add_issue('space_before_punctuation', 'error', i, e, 'Перед ! или ? стоит пробел.')
         if i in merged and ((g, c) in BOOK_TEXT_FIELDS or TAG_CHECK_ALL):
