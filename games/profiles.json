@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "default_qa_skill": "mod-translation-qa",
+  "qa_repo": "D:\\Projects\\skills\\mod-translation-qa",
+  "qa_desktop_exe": "D:\\Projects\\skills\\mod-translation-qa\\dist\\ModQA-Desktop-light-win-x64\\ModQA.exe",
+  "games": {
+    "skyrim": {
+      "aliases": ["sky", "tes5", "sse", "skyrimse"],
+      "label": "Skyrim RU",
+      "repo": "D:\\Projects\\skills\\skyrim-mod-translator",
+      "bdd_path": "D:\\Projects\\skills\\skyrim-mod-translator\\data\\bdd.sqlite",
+      "encoding": "utf-8",
+      "forbidden_glyphs": "ё, Ё, —, –, …",
+      "allowed_typography": "«»",
+      "qa_profile": "skyrim",
+      "reference": "references/skyrim.md"
+    },
+    "fallout4": {
+      "aliases": ["fo4", "f4"],
+      "label": "Fallout 4 RU",
+      "repo": "D:\\Projects\\skills\\fallout4-mod-translator",
+      "bdd_path": "D:\\Projects\\skills\\fallout4-mod-translator\\data\\bdd.sqlite",
+      "encoding": "utf-8",
+      "forbidden_glyphs": "none",
+      "allowed_typography": "ё, Ё, «», —, –, …",
+      "qa_profile": "fallout4",
+      "reference": "references/fallout4.md"
+    },
+    "fallout3": {
+      "aliases": ["fo3", "f3"],
+      "label": "1C Fallout 3",
+      "repo": "D:\\Projects\\skills\\follaut3-mod-translator",
+      "bdd_path": "D:\\Projects\\skills\\follaut3-mod-translator\\data\\bdd.sqlite",
+      "encoding": "cp1251",
+      "forbidden_glyphs": "«»",
+      "allowed_typography": "ё, Ё, —, –, …",
+      "qa_profile": "fallout3",
+      "reference": "references/fallout3.md"
+    },
+    "vegas": {
+      "aliases": ["fnv", "nv", "new_vegas", "newvegas"],
+      "label": "1C Fallout: New Vegas",
+      "repo": "D:\\Projects\\skills\\vegas-mod-translator",
+      "bdd_path": "D:\\Projects\\skills\\vegas-mod-translator\\data\\bdd.sqlite",
+      "encoding": "cp1251",
+      "forbidden_glyphs": "none",
+      "allowed_typography": "ё, Ё, «», —, –, … (cp1251-safe)",
+      "qa_profile": "vegas",
+      "reference": "references/vegas.md"
+    },
+    "oblivion": {
+      "aliases": ["obl", "tes4"],
+      "label": "1C Oblivion",
+      "repo": "D:\\Projects\\skills\\oblivion-mod-translator",
+      "bdd_path": "D:\\Projects\\skills\\oblivion-mod-translator\\data\\bdd.sqlite",
+      "encoding": "cp1251",
+      "forbidden_glyphs": "ё, Ё, «», —, –, …",
+      "allowed_typography": "ASCII quotes/hyphen",
+      "qa_profile": "oblivion",
+      "reference": "references/oblivion.md"
+    },
+    "morrowind": {
+      "aliases": ["mw", "tes3"],
+      "label": "1C/Akella Morrowind",
+      "repo": "D:\\Projects\\skills\\morrowind-mod-translator",
+      "bdd_path": "D:\\Projects\\skills\\morrowind-mod-translator\\data\\bdd.sqlite",
+      "encoding": "cp1251",
+      "forbidden_glyphs": "—, –, …",
+      "allowed_typography": "ё, Ё, «»",
+      "qa_profile": "morrowind",
+      "reference": "references/morrowind.md"
+    }
+  }
+}
