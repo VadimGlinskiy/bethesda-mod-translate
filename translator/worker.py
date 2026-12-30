@@ -338,7 +338,11 @@ class WorkerServer:
         """Pointwise read-only glossary lookup without loading full GLOSSARY.md (WM-08.04)."""
         sess = self._require_project()
         query = str(params.get("query") or "").strip().lower()
-        limit = max(1, min(50, int(params.get("limit") or 10)))
+        raw_limit = params.get("limit")
+        try:
+            limit = max(1, min(50, int(10 if raw_limit is None else raw_limit)))
+        except (TypeError, ValueError) as exc:
+            raise WorkerError("bad_request", f"invalid limit: {raw_limit}") from exc
         if not query:
             raise WorkerError("bad_request", "query is required")
         dec_path = sess.work_dir / "state" / "glossary_decisions.json"

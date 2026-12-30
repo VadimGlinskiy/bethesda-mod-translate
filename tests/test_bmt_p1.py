@@ -311,6 +311,9 @@ class TestBmtP1(unittest.TestCase):
             with self.assertRaises(WorkerError) as ctx_tid:
                 ws._task_submit({"task_id": "../../escaped", "response": {"translations": {}}})
             self.assertEqual(ctx_tid.exception.code, "bad_request")
+            with self.assertRaises(WorkerError) as ctx_lim:
+                ws._glossary_lookup({"query": "key", "limit": "abc"})
+            self.assertEqual(ctx_lim.exception.code, "bad_request")
 
 
 if __name__ == "__main__":
