@@ -354,10 +354,39 @@ class WorkerServer:
         action = str(params.get("action") or "export").strip().lower()
         if action == "export":
             out_file = str(params.get("file_path") or "").strip()
-            args = ["export-review", "--work", str(sess.work_dir)]
-            if out_file:
-                args.extend(["--output", out_file])
-            return self._invoke_cli(args)
+            target = Path(out_file) if out_file else (sess.work_dir / "reports" / "review.jsonl")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            args = ["export-review", "--work", str(sess.work_dir), "--output", str(target)]
+            res = self._invoke_cli(args)
+            raw_limit = params.get("limit")
+            try:
+                limit = max(1, min(200, int(50 if raw_limit is None else raw_limit)))
+            except (TypeError, ValueError):
+                limit = 50
+            items: list[dict[str, Any]] = []
+            total = 0
+            if target.is_file():
+                try:
+                    for line in target.read_text(encoding="utf-8").splitlines():
+                        line = line.strip()
+                        if not line:
+                            continue
+                        total += 1
+                        if len(items) < limit:
+                            try:
+                                obj = json.loads(line)
+                                items.append(obj if isinstance(obj, dict) else {"raw": obj})
+                            except ValueError:
+                                items.append({"raw": line})
+                except OSError:
+                    pass
+            return {
+                **res,
+                "file_path": str(target),
+                "items": items,
+                "total": total,
+                "truncated": total > len(items),
+            }
         if action == "import":
             if sess.read_only:
                 raise WorkerError("conflict", "project is opened read_only")
