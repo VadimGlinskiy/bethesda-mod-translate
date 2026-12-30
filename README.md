@@ -4,7 +4,7 @@
 
 `skyrim` · `fallout4` · `fallout3` · `vegas` · `oblivion` · `morrowind`
 
-QA-проверка после `finalize` вынесена в отдельный проект: [mod-translation-qa](https://github.com/VadimGlinskiy/mod-translation-qa).
+Проверка готового перевода: [mod-translation-qa](https://github.com/VadimGlinskiy/mod-translation-qa).
 
 ## Возможности
 
