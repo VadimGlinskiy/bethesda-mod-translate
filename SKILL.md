@@ -23,22 +23,32 @@ python $BT --game <game> --info
 | `oblivion` (`obl`) | 1C Oblivion | cp1251 | `ё`, `Ё`, `«»`, `—`, `–`, `…` | [references/oblivion.md](references/oblivion.md) |
 | `morrowind` (`mw`) | 1C/Akella Morrowind | cp1251 | `—`, `–`, `…` | [references/morrowind.md](references/morrowind.md) |
 
-## Как продолжить перевод
+## Обязательный MCP и как продолжить перевод
 
-Если в сессии доступны [инструменты MCP](docs/MCP_SETUP.md) `bmt_*`, работай через них. Наличие EXE само по себе не означает, что MCP подключён.
+Перевод агентом выполняется **только через [MCP](docs/MCP_SETUP.md)** (`bmt_*`). Наличие EXE само по себе не означает, что MCP подключён.
+
+**Если инструментов `bmt_*` нет в текущей сессии:**
+- **Не** обходи это через CLI (`python $BT ...`) и **не** начинай перевод молча.
+- Зарегистрируй сервер `bethesda_mod_translate` в конфиге клиента по [docs/MCP_SETUP.md](docs/MCP_SETUP.md):
+  - если есть `<repo>\dist\bethesda-translate\bethesda-translate.exe`, используй его; иначе `python <repo>\bethesda_translate.py`;
+  - передай `mcp --stdio --allowed-root "<папка_с_XML>"` (каталог `<repo>\work` добавляется автоматически);
+  - существующие серверы в конфиге не трогай.
+- Сообщи пользователю, что MCP настроен, и попроси перезапустить/перезагрузить клиент, чтобы инструменты `bmt_*` активировались. После перезапуска продолжай работу только через MCP.
 
 0. **Сначала найди существующую рабочую папку `work/`** (не создавай дубль рядом с XML и не теряй глоссарий!): вызови `bmt_engine_info` и проверь поле `default_work_dir` (обычно `<repo>\work\<имя_мода>*`), а также каталог рядом с XML на наличие `manifest.json` и `state\project.sqlite`. **Если для этого же XML уже есть рабочая папка — ВСЕГДА продолжай в ней**, даже если её `only_kinds` шире нового запроса (например, старый проект `book, entity, quest`, а новый запрос `--only book`). Не создавай новую папку и не перезаписывай уже переведённые категории, глоссарий и решения.
-1. Для **нового** проекта (только если существующая `work/` не найдена) запусти `bmt_project_start(game="<game>", work_dir=..., xml_path=..., only=[...])` (или CLI `python $BT --game <game> start "<mod.xml>" --work "<work>"`). Для оценки объёма до старта есть `bmt_estimate`, для diff новой версии мода — `bmt_update_preview`.
+1. Для **нового** проекта (только если существующая `work/` не найдена) запусти `bmt_project_start(game="<game>", work_dir=..., xml_path=..., only=[...])`. Для оценки объёма до старта есть `bmt_estimate`, для diff новой версии мода — `bmt_update_preview`.
 2. Для **просмотра** открывай проект с `read_only=true` (`bmt_task_next` в этом режиме заблокирован и не расходует задачи).
 3. Для **перевода** открой проект через `bmt_project_open(work_dir=..., xml_path=..., game="<game>", read_only=false)` и получи задание через `bmt_task_next`.
 4. Сверяй термины через `bmt_glossary_lookup(query=..., source="all")` (или пакетом `queries=[...]` до 20 фраз за вызов, `source="bdd"` для официальной базы игры без CLI). Спорные термины решай через `bmt_glossary_review`, блокирующие `review`-записи — через `bmt_review_items`. В `bmt_task_submit` передавай `response` прямо в запросе, указывай `op_id` и `next=true`. Если ответ уже содержит следующее задание, работай с ним.
 5. Когда очередь завершена, вызови `bmt_finalize` (указав `xml_path` и `output_path`), затем `bmt_verify_output` и проверь итоговый XML по инструкции ниже.
 
-Без MCP используй CLI. При обрыве связи перед сменой MCP на CLI или обратно проверь `bmt_operation_status(op_id)` или `progress`. Не повторяй `prepare` и не запрашивай второе задание взамен потерянного ответа.
+При обрыве связи перед повтором проверь `bmt_operation_status(op_id)`. Не повторяй `prepare` и не запрашивай второе задание взамен потерянного ответа.
 
 В режиме агента не обращайся к внешним облачным моделям и провайдерам ни через MCP, ни через CLI.
 
-## Перевод через CLI
+## CLI (только обслуживание или по явному запросу)
+
+CLI (`bethesda_translate.py`) используй для служебных команд (`--list-games`, `--info`, `index-bdd`, `work-clean`, `tm-import`, `blind-sample`) или если пользователь **явно** попросил работать без MCP.
 
 1. Открой проект. Для существующей рабочей папки достаточно `python $BT --game <game> start --work "<work>"`. Для нового проекта укажи XML.
 

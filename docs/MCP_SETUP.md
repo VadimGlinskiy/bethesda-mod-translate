@@ -1,6 +1,6 @@
 # Подключение локального MCP-сервера `bethesda-mod-translate` (`WM-09`)
 
-Один MCP-сервер обслуживает **все 6 игр Bethesda** (`skyrim`, `fallout4`, `fallout3`, `vegas`, `oblivion`, `morrowind`). Профиль игры передаётся явно в `bmt_project_open` / `bmt_project_inspect`.
+MCP-сервер **обязателен** для перевода через агентов (CLI остаётся только для служебных команд и явного ручного режима). Один сервер обслуживает **все 6 игр Bethesda** (`skyrim`, `fallout4`, `fallout3`, `vegas`, `oblivion`, `morrowind`). Профиль игры передаётся явно в `bmt_project_start` / `bmt_project_open` / `bmt_project_inspect`.
 
 ## 1. Регистрация в клиентах
 
@@ -18,7 +18,7 @@ args = [
 ```
 *(Каталог `<repo>\work` добавляется в `allowed_roots` автоматически. Если рабочие папки лежат отдельно, добавьте второй `--allowed-root "<path_to_work>"`. Для portable EXE замените `command` на `<path_to_repo>\dist\bethesda-translate\bethesda-translate.exe` и уберите путь к `.py` из `args`.)*
 
-### Универсальный JSON (`mcpServers`)
+### Antigravity (`~/.gemini/antigravity/mcp_config.json`) и универсальный JSON (`mcpServers`)
 ```json
 {
   "mcpServers": {
@@ -44,9 +44,9 @@ args = [
 
 ## 3. Безопасный переход MCP ↔ CLI после обрыва
 
-1. Для **нового** проекта сначала выполните `python bethesda_translate.py --game <game> start "<mod.xml>" --work "<work>"` (MCP открывает существующую папку `work`).
+1. Для **нового** проекта используйте `bmt_project_start(game="<game>", xml_path="<mod.xml>", work_dir="<work>")` прямо через MCP.
 2. Для **просмотра** открывайте проект с `read_only: true` (`bmt_task_next` в этом режиме заблокирован). Для **перевода** открывайте с `read_only: false` и явно передавайте `game`.
 3. Вызовите `bmt_operation_status(op_id=...)` (или `progress`), чтобы убедиться, принята ли последняя задача.
 4. **Не** запускайте `prepare` повторно и **не** запрашивайте вторую задачу вместо потерянного ответа.
-5. Переключайте транспорт (`mcp` ↔ `cli`) только после сверки `state/project.sqlite` и `state/worker_ops.json`.
+5. Переключайте транспорт (`mcp` ↔ `cli`) только после сверки `state/project.sqlite` и `state/worker_ops.json` (если пользователь явно запросил CLI).
 6. В режиме агента (`agent`) транспорт никогда не обращается к внешним облачным моделям или провайдерам.
