@@ -48,9 +48,38 @@ class GameProfile:
     bdd_archive: str = ""
 
 
+def _repo_root() -> Path:
+    if ROOT.name == "bethesda-translate" and ROOT.parent.name == "dist":
+        return ROOT.parents[1]
+    return ROOT
+
+
+def _resolve_rel(raw: Any, base: Path) -> str:
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    p = Path(s)
+    if p.is_absolute():
+        return str(p)
+    cand = (base / p).resolve()
+    if not cand.exists() and (ROOT / p).exists():
+        return str((ROOT / p).resolve())
+    return str(cand)
+
+
 def load_profiles_json(path: Path | None = None) -> dict[str, Any]:
     target = path if path is not None else PROFILES_PATH
-    return json.loads(target.read_text(encoding="utf-8"))
+    cfg = json.loads(target.read_text(encoding="utf-8"))
+    base = _repo_root()
+    for top_key in ("qa_repo", "qa_desktop_exe"):
+        if top_key in cfg:
+            cfg[top_key] = _resolve_rel(cfg[top_key], base)
+    for meta in (cfg.get("games") or {}).values():
+        if isinstance(meta, dict):
+            for key in ("bdd_path", "bdd_archive", "repo"):
+                if key in meta:
+                    meta[key] = _resolve_rel(meta[key], base)
+    return cfg
 
 
 def canonicalize_game_id(raw: str, *, profiles: dict[str, Any] | None = None) -> str:

@@ -9,7 +9,7 @@ version: 1.0.0
 Выбери профиль по таблице и прочитай только его карточку `references/<game>.md`. В командах подставь идентификатор игры вместо `<game>`. Если навык установлен в другой папке, укажи её в пути к `bethesda_translate.py`.
 
 ```powershell
-$BT = "D:\Projects\skills\bethesda-mod-translate\bethesda_translate.py"
+$BT = "<путь_к_репозиторию>\bethesda-mod-translate\bethesda_translate.py"
 python $BT --list-games
 python $BT --game <game> --info
 ```
@@ -70,7 +70,7 @@ python $BT --game <game> --info
 modqa check "<out.xml>" --profile <qa_profile> --bdd "<bdd.sqlite>" --report json --output "<qa_workspace>\qa.json" --quiet
 ```
 
-Для вычитки в ModQA Desktop открой XML в `D:\Projects\skills\mod-translation-qa\dist\ModQA-Desktop-light-win-x64\ModQA.exe`.
+Для вычитки в ModQA Desktop открой XML в `ModQA.exe` из соседнего репозитория `mod-translation-qa` (путь указан в поле `qa_desktop_exe` вывода `--list-games`).
 
 ## Что можно менять
 

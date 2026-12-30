@@ -38,7 +38,10 @@ _GLYPH_MAP: dict[str, str] = {
 
 
 def load_profiles() -> dict[str, Any]:
-    return json.loads(PROFILES_PATH.read_text(encoding="utf-8"))
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from translator.game_profiles import load_profiles_json
+    return load_profiles_json(PROFILES_PATH)
 
 
 def resolve_game(raw: str, config: dict[str, Any]) -> tuple[str, dict[str, Any]]:
