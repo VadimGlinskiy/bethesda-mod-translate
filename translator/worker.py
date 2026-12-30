@@ -429,6 +429,24 @@ class WorkerServer:
                 args.extend(["--forms", *[str(f) for f in forms]])
         return self._invoke_cli(args)
 
+    def _attach_inline_task_payload(self, res: dict[str, Any]) -> dict[str, Any]:
+        """Attach task_payload from task_file (<= 512 KB) when CLI did not inline it."""
+        data = res.get("data")
+        if isinstance(data, dict):
+            candidates = [data]
+            nxt = data.get("next_task")
+            if isinstance(nxt, dict):
+                candidates.append(nxt)
+            for slot in candidates:
+                if not slot.get("task_payload") and slot.get("task_file"):
+                    tf = Path(str(slot["task_file"]))
+                    if tf.is_file() and tf.stat().st_size <= 512 * 1024:
+                        try:
+                            slot["task_payload"] = json.loads(tf.read_text(encoding="utf-8"))
+                        except (OSError, ValueError):
+                            pass
+        return res
+
     def _task_next(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()
         self._check_generation(params, sess)
@@ -443,7 +461,8 @@ class WorkerServer:
             args.append("--inline")
         if params.get("worker"):
             args.extend(["--worker", str(params["worker"])])
-        return self._invoke_cli(args)
+        res = self._invoke_cli(args)
+        return self._attach_inline_task_payload(res) if params.get("inline", True) else res
 
     def _ops_ledger_path(self, work_dir: Path) -> Path:
         return work_dir / "state" / "worker_ops.json"
@@ -664,6 +683,8 @@ class WorkerServer:
             args.append("--next")
         try:
             outcome = self._invoke_cli(args)
+            if want_next:
+                outcome = self._attach_inline_task_payload(outcome)
         except Exception as exc:
             if op_id and st.db_path.is_file():
                 st.fail_worker_op(op_id=op_id, error_text=f"{type(exc).__name__}: {exc}")
