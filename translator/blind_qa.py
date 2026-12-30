@@ -122,6 +122,14 @@ def build_blind_qa_sample(
         raise ValueError(f'XML record count mismatch: {len(esps_a)} != {len(esps_b)}')
 
     rng = random.Random(seed)
+    skip_fields = getattr(
+        tool,
+        'SKIP_FIELDS',
+        frozenset({
+            ('INFO', 'SCTX'), ('PERK', 'SCTX'), ('QUST', 'SCTX'),
+            ('REFR', 'SCTX'), ('SCPT', 'SCTX'), ('TERM', 'SCTX'),
+        }),
+    )
     by_stage: dict[str, list[int]] = defaultdict(list)
     for idx, (ea, eb) in enumerate(zip(esps_a, esps_b)):
         orig_a = ea.findtext('ORIGINAL') or ''
@@ -131,7 +139,7 @@ def build_blind_qa_sample(
         g = ea.findtext('GRUP') or ''
         c = ea.findtext('CHAMP') or ''
         s_a = ea.findtext('STATUS') or ''
-        if s_a == '-1' or g == 'TES4' or (g in ('SCPT', 'QUST', 'INFO') and c == 'SCTX'):
+        if s_a == '-1' or g == 'TES4' or (g, c) in skip_fields or c == 'SCTX':
             continue
         ta = (ea.findtext('TRADUIT') or '').strip()
         tb = (eb.findtext('TRADUIT') or '').strip()

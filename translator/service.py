@@ -1,0 +1,262 @@
+"""Read-only project discovery, safe opening, and session context (WM-02).
+
+Provides direct Python-callable operations shared by CLI, future worker --stdio (WM-03),
+and MCP (WM-07) without scraping CLI stdout or duplicating business logic.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _normalize_sha(raw: Any) -> str:
+    s = str(raw or "").strip().lower()
+    return s[7:] if s.startswith("sha256:") else s
+
+
+def _read_manifest_ro(work_dir: Path) -> tuple[dict[str, Any] | None, str]:
+    mf = work_dir / "manifest.json"
+    if not mf.is_file():
+        return None, ""
+    try:
+        data = json.loads(mf.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return None, "manifest.json is not a JSON object"
+        return data, ""
+    except (OSError, ValueError) as exc:
+        return None, f"invalid manifest.json: {exc}"
+
+
+def _read_sqlite_meta_ro(work_dir: Path) -> dict[str, Any]:
+    db = work_dir / "state" / "project.sqlite"
+    if not db.is_file():
+        return {"exists": False}
+    info: dict[str, Any] = {"exists": True, "schema_version": None, "project_id": "", "open_tasks": None}
+    uri = db.resolve().as_uri() + "?mode=ro"
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=2.0)
+        try:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "schema_version" in tables:
+                row = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()
+                info["schema_version"] = row[0] if row else None
+            if "project_meta" in tables:
+                rows = conn.execute("SELECT key, value FROM project_meta").fetchall()
+                meta = {str(k): str(v) for k, v in rows}
+                info["project_id"] = meta.get("project_id", "")
+                info["logical_mod_key"] = meta.get("logical_mod_key", "")
+                info["game"] = meta.get("game", "")
+            if "tasks" in tables:
+                row = conn.execute("SELECT COUNT(*) FROM tasks WHERE status='open'").fetchone()
+                info["open_tasks"] = int(row[0]) if row else 0
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        info["error"] = str(exc)
+    return info
+
+
+@dataclass
+class ProjectSession:
+    session_id: str
+    generation: int
+    game: str
+    work_dir: Path
+    project_id: str
+    source_xml_sha256: str
+    read_only: bool = True
+    document_revision: int = 0
+    active: bool = True
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "session_id": self.session_id,
+            "generation": self.generation,
+            "game": self.game,
+            "work_dir": str(self.work_dir),
+            "project_id": self.project_id,
+            "source_xml_sha256": self.source_xml_sha256,
+            "read_only": self.read_only,
+            "document_revision": self.document_revision,
+            "active": self.active,
+        }
+
+
+def inspect_project(
+    work_dir: str | Path,
+    *,
+    xml_path: str | Path | None = None,
+    game: str = "",
+) -> dict[str, Any]:
+    """Strictly read-only inspection of an existing or candidate work directory (WM-02.02).
+
+    Never creates directories, never runs SQLite migrations, and never modifies files.
+    """
+    wd = Path(work_dir)
+    if not wd.exists():
+        return {
+            "exists": False,
+            "compatible": True,
+            "work_dir": str(wd),
+            "game": game,
+            "stage": "new",
+            "stop_reason": "",
+            "next_action": "start",
+        }
+    manifest, mf_err = _read_manifest_ro(wd)
+    if mf_err:
+        return {
+            "exists": True,
+            "compatible": False,
+            "work_dir": str(wd),
+            "game": game,
+            "stage": "corrupt",
+            "stop_reason": mf_err,
+            "next_action": "inspect_or_recover",
+        }
+
+    sq = _read_sqlite_meta_ro(wd)
+    recorded_sha = _normalize_sha((manifest or {}).get("source_xml_sha256"))
+    if not recorded_sha and (wd / "orig_backup.xml").is_file():
+        recorded_sha = _sha256_file(wd / "orig_backup.xml")
+
+    eff_game = game or str((manifest or {}).get("game") or sq.get("game") or "")
+    project_id = str((manifest or {}).get("project_id") or sq.get("project_id") or "")
+    logical_mod_key = str((manifest or {}).get("logical_mod_key") or sq.get("logical_mod_key") or "")
+    scope = (manifest or {}).get("scope")
+
+    actual_sha = ""
+    compatible = True
+    stop_reason = ""
+    next_action = "progress"
+
+    if xml_path is not None:
+        xp = Path(xml_path)
+        if not xp.is_file():
+            compatible = False
+            stop_reason = f"xml_not_found: {xp}"
+            next_action = "provide_valid_xml"
+        else:
+            actual_sha = _sha256_file(xp)
+            if recorded_sha and actual_sha != recorded_sha:
+                compatible = False
+                stop_reason = "source_xml_mismatch"
+                next_action = "update_preview_or_new_work"
+
+    if compatible and sq.get("open_tasks") == 0:
+        stage = "ready_to_finalize"
+        next_action = "finalize"
+    elif compatible and sq.get("exists"):
+        stage = "in_progress"
+        next_action = "next_task"
+    elif compatible:
+        stage = "prepared"
+        next_action = "start"
+    else:
+        stage = "incompatible"
+
+    return {
+        "exists": True,
+        "compatible": compatible,
+        "work_dir": str(wd),
+        "game": eff_game,
+        "logical_mod_key": logical_mod_key,
+        "project_id": project_id,
+        "schema_version": sq.get("schema_version"),
+        "source_xml_sha256": recorded_sha,
+        "provided_xml_sha256": actual_sha,
+        "scope": scope,
+        "stage": stage,
+        "open_tasks": sq.get("open_tasks"),
+        "stop_reason": stop_reason,
+        "next_action": next_action,
+    }
+
+
+def discover_candidates(parent_dir: str | Path, *, logical_mod_key: str = "") -> list[dict[str, Any]]:
+    """Find legacy/suffixed/versioned candidate work directories without mutating anything (WM-02.03)."""
+    parent = Path(parent_dir)
+    if not parent.is_dir():
+        return []
+    key_l = logical_mod_key.strip().lower()
+    results: list[dict[str, Any]] = []
+    for entry in sorted(parent.iterdir()):
+        if not entry.is_dir():
+            continue
+        has_marker = (entry / "manifest.json").is_file() or (entry / "state" / "project.sqlite").is_file()
+        if not has_marker:
+            continue
+        info = inspect_project(entry)
+        if key_l:
+            name_hit = key_l in entry.name.lower()
+            meta_hit = key_l in str(info.get("logical_mod_key", "")).lower()
+            if not (name_hit or meta_hit):
+                continue
+        results.append(info)
+    return results
+
+
+class ProjectService:
+    """Single-active-project session manager with stale-response generation guards (WM-02.04)."""
+
+    def __init__(self) -> None:
+        self.session_id = uuid.uuid4().hex
+        self._generation = 0
+        self.active: ProjectSession | None = None
+
+    def open_project(
+        self,
+        work_dir: str | Path,
+        *,
+        xml_path: str | Path | None = None,
+        game: str = "",
+        read_only: bool = True,
+    ) -> ProjectSession:
+        info = inspect_project(work_dir, xml_path=xml_path, game=game)
+        if not info.get("compatible", False):
+            raise ValueError(f"Cannot open project ({info.get('stop_reason')}): {info.get('next_action')}")
+        self.close_project()
+        self._generation += 1
+        session = ProjectSession(
+            session_id=self.session_id,
+            generation=self._generation,
+            game=str(info.get("game") or game),
+            work_dir=Path(work_dir),
+            project_id=str(info.get("project_id") or ""),
+            source_xml_sha256=str(info.get("source_xml_sha256") or ""),
+            read_only=read_only,
+            document_revision=0,
+            active=True,
+            metadata=info,
+        )
+        self.active = session
+        return session
+
+    def is_current(self, generation: int, project_id: str = "") -> bool:
+        if self.active is None or not self.active.active:
+            return False
+        if self.active.generation != generation:
+            return False
+        if project_id and self.active.project_id != project_id:
+            return False
+        return True
+
+    def close_project(self) -> None:
+        if self.active is not None:
+            self.active.active = False
+            self.active = None
+            self._generation += 1

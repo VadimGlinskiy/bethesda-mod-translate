@@ -10,7 +10,7 @@ import os
 import re
 import time
 import xml.etree.ElementTree as ET
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -325,7 +325,7 @@ def _summarize_usage_by_profile_and_stage(work_dir: Path) -> dict[str, Any]:
             if row.get('cost_usd') is not None:
                 try:
                     entry['cost_usd'] += Decimal(str(row['cost_usd']))
-                except Exception:
+                except (InvalidOperation, ValueError):
                     pass
             if row.get('is_retry'):
                 entry['retries'] += 1

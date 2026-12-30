@@ -130,6 +130,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Any
 from xml.sax.saxutils import escape
 
 REPO_DIR = Path(__file__).resolve().parents[1]

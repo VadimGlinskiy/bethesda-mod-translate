@@ -1,0 +1,50 @@
+# Подключение локального MCP-сервера `bethesda-mod-translate` (`WM-09`)
+
+Один MCP-сервер обслуживает **все 6 игр Bethesda** (`skyrim`, `fallout4`, `fallout3`, `vegas`, `oblivion`, `morrowind`). Профиль игры передаётся явно в `bmt_project_open` / `bmt_project_inspect`.
+
+## 1. Регистрация в клиентах
+
+### Codex (`~/.codex/config.toml`)
+```toml
+[mcp_servers.bethesda_mod_translate]
+command = "python"
+args = [
+  "D:\\Projects\\skills\\bethesda-mod-translate\\bethesda_translate.py",
+  "mcp",
+  "--stdio",
+  "--allowed-root",
+  "D:\\Projects\\ESP",
+]
+```
+*(Либо через собранный portable EXE: `command = "D:\\Projects\\skills\\bethesda-mod-translate\\dist\\bethesda-translate\\bethesda-translate.exe"`, `args = ["mcp", "--stdio", "--allowed-root", "D:\\Projects\\ESP"]`.)*
+
+### Универсальный JSON (`mcpServers`)
+```json
+{
+  "mcpServers": {
+    "bethesda-mod-translate": {
+      "command": "python",
+      "args": [
+        "D:\\Projects\\skills\\bethesda-mod-translate\\bethesda_translate.py",
+        "mcp",
+        "--stdio",
+        "--allowed-root",
+        "D:\\Projects\\ESP"
+      ]
+    }
+  }
+}
+```
+
+## 2. Проверка, обновление и удаление
+
+- **Диагностика (без клиента):** `python D:\Projects\skills\bethesda-mod-translate\bethesda_translate.py worker --stdio` (или `tests/test_wm07_mcp.py`). Наличие EXE само по себе **не** означает регистрацию в клиенте — проверяйте наличие инструментов `bmt_*` в текущей сессии.
+- **Повторная настройка:** меняйте только секцию `bethesda_mod_translate` / `"bethesda-mod-translate"`, не трогая остальные серверы.
+- **Удаление интеграции:** удалите только секцию конфигурации; папки `--work` и `bdd.sqlite` не затрагиваются.
+
+## 3. Безопасный переход MCP ↔ CLI после обрыва
+
+1. Вызовите `bmt_operation_status(op_id=...)` (или `progress`), чтобы убедиться, принята ли последняя задача.
+2. **Не** запускайте `prepare` повторно и **не** запрашивайте вторую задачу вместо потерянного ответа.
+3. Переключайте транспорт (`mcp` ↔ `cli`) только после сверки `state/project.sqlite` и `state/worker_ops.json`.
+4. В режиме агента (`agent`) транспорт никогда не обращается к внешним облачным моделям или провайдерам.

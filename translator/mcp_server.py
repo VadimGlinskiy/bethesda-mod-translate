@@ -1,0 +1,297 @@
+"""Zero-dependency local MCP (JSON-RPC 2.0 over stdio) server for bethesda-mod-translate (WM-07).
+
+Run:
+    python bethesda_translate.py mcp --stdio
+    bethesda-translate.exe mcp --stdio --allowed-root D:\\Mods
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any, TextIO
+
+from translator.worker import WorkerServer
+
+MCP_PROTOCOL_VERSION = "2024-11-05"
+SERVER_INFO = {"name": "bethesda-mod-translate", "version": "1.0.0"}
+
+# Minimal, unambiguous toolset shared across all 6 games (game selected explicitly via parameter).
+TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "bmt_engine_info",
+        "description": "Return protocol version, supported Bethesda games, and capabilities.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "bmt_project_inspect",
+        "description": "Read-only inspection of a mod translation work directory and optional XML.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_dir"],
+            "properties": {
+                "work_dir": {"type": "string"},
+                "xml_path": {"type": "string"},
+                "game": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "bmt_project_open",
+        "description": "Open one active translation project on this MCP session.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_dir"],
+            "properties": {
+                "work_dir": {"type": "string"},
+                "xml_path": {"type": "string"},
+                "game": {"type": "string"},
+                "read_only": {"type": "boolean"},
+            },
+        },
+    },
+    {
+        "name": "bmt_project_close",
+        "description": "Close the active project and invalidate its session generation.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "bmt_progress",
+        "description": "Read-only status/progress of the active translation project.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "bmt_doctor",
+        "description": "Read-only diagnostics (BDD readiness, source_of_truth map, stale *.tmp files).",
+        "inputSchema": {"type": "object", "properties": {"game": {"type": "string"}}},
+    },
+    {
+        "name": "bmt_task_next",
+        "description": "Issue the next translation task for the active project.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pack_scenes": {"type": "boolean"},
+                "inline": {"type": "boolean"},
+                "worker": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "bmt_glossary_lookup",
+        "description": "Pointwise read-only glossary lookup (bounded, never dumps full glossary).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["query"],
+            "properties": {
+                "query": {"type": "string"},
+                "limit": {"type": "integer"},
+            },
+        },
+    },
+    {
+        "name": "bmt_task_submit",
+        "description": "Submit a task response JSON object inline or by path (idempotent when op_id is set).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["task_id"],
+            "properties": {
+                "task_id": {"type": "string"},
+                "response": {"type": "object"},
+                "response_path": {"type": "string"},
+                "worker": {"type": "string"},
+                "op_id": {"type": "string"},
+                "next": {"type": "boolean"},
+            },
+        },
+    },
+    {
+        "name": "bmt_operation_status",
+        "description": "Look up the persisted outcome of an idempotent submit op_id.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["op_id"],
+            "properties": {"op_id": {"type": "string"}},
+        },
+    },
+    {
+        "name": "bmt_finalize",
+        "description": "Validate and assemble final translated XML (supports dry_run).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["xml_path", "output_path"],
+            "properties": {
+                "xml_path": {"type": "string"},
+                "output_path": {"type": "string"},
+                "dry_run": {"type": "boolean"},
+            },
+        },
+    },
+]
+
+_TOOL_TO_METHOD: dict[str, str] = {
+    "bmt_engine_info": "engine.info",
+    "bmt_project_inspect": "project.inspect",
+    "bmt_project_open": "project.open",
+    "bmt_project_close": "project.close",
+    "bmt_progress": "progress",
+    "bmt_doctor": "doctor",
+    "bmt_glossary_lookup": "glossary.lookup",
+    "bmt_task_next": "task.next",
+    "bmt_task_submit": "task.submit",
+    "bmt_operation_status": "operation.status",
+    "bmt_finalize": "finalize",
+}
+
+
+class McpStdioServer:
+    """Thin JSON-RPC 2.0 MCP adapter wrapping WorkerServer in-process (zero extra deps)."""
+
+    def __init__(
+        self,
+        *,
+        stdin: TextIO | None = None,
+        stdout: TextIO | None = None,
+        stderr: TextIO | None = None,
+        profiles: dict[str, Any] | None = None,
+        allowed_roots: list[Path] | None = None,
+    ) -> None:
+        self.stdin = stdin if stdin is not None else sys.stdin
+        self.stdout = stdout if stdout is not None else sys.stdout
+        self.stderr = stderr if stderr is not None else sys.stderr
+        self.profiles = profiles or {}
+        self.allowed_roots = [p.resolve() for p in (allowed_roots or [])]
+        self._worker_out = _CaptureIO()
+        self.worker = WorkerServer(
+            stdin=_EmptyIO(),
+            stdout=self._worker_out,
+            stderr=self.stderr,
+            profiles=self.profiles,
+        )
+
+    def _emit(self, payload: dict[str, Any]) -> None:
+        self.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        self.stdout.flush()
+
+    def _check_paths_allowed(self, args: dict[str, Any]) -> str | None:
+        if not self.allowed_roots:
+            return None
+        for key in ("work_dir", "xml_path", "response_path", "output_path"):
+            raw = args.get(key)
+            if not raw:
+                continue
+            resolved = Path(str(raw)).resolve()
+            if not any(resolved == root or root in resolved.parents for root in self.allowed_roots):
+                return f"path outside allowed_roots for '{key}': {resolved}"
+        return None
+
+    def _call_worker(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        self._worker_out.clear()
+        self.worker.handle_line(json.dumps({"request_id": "mcp", "method": method, "params": params}, ensure_ascii=False))
+        raw = self._worker_out.getvalue().strip()
+        return json.loads(raw) if raw else {"ok": False, "error": {"code": "internal_error", "message": "empty worker response"}}
+
+    def handle_line(self, line: str) -> None:
+        raw = line.strip()
+        if not raw:
+            return
+        try:
+            msg = json.loads(raw)
+        except ValueError as exc:
+            self._emit({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}})
+            return
+        if not isinstance(msg, dict):
+            self._emit({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}})
+            return
+
+        msg_id = msg.get("id")
+        method = str(msg.get("method") or "")
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+
+        # Notifications carry no id and expect no reply.
+        if msg_id is None:
+            return
+
+        if method == "initialize":
+            self._emit({
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "capabilities": {"tools": {"listChanged": False}},
+                    "serverInfo": SERVER_INFO,
+                },
+            })
+            return
+
+        if method == "ping":
+            self._emit({"jsonrpc": "2.0", "id": msg_id, "result": {}})
+            return
+
+        if method == "tools/list":
+            self._emit({"jsonrpc": "2.0", "id": msg_id, "result": {"tools": TOOLS}})
+            return
+
+        if method == "tools/call":
+            name = str(params.get("name") or "")
+            args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+            w_method = _TOOL_TO_METHOD.get(name)
+            if w_method is None:
+                self._emit({"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32602, "message": f"Unknown tool: {name}"}})
+                return
+
+            path_err = self._check_paths_allowed(args)
+            if path_err:
+                self._emit({
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "result": {
+                        "isError": True,
+                        "content": [{"type": "text", "text": json.dumps({"ok": False, "error": {"code": "forbidden_path", "message": path_err}}, ensure_ascii=False)}],
+                    },
+                })
+                return
+
+            resp = self._call_worker(w_method, args)
+            self._emit({
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {
+                    "isError": not bool(resp.get("ok")),
+                    "content": [{"type": "text", "text": json.dumps(resp, ensure_ascii=False)}],
+                },
+            })
+            return
+
+        self._emit({"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": f"Method not found: {method}"}})
+
+    def run(self) -> int:
+        try:
+            for line in self.stdin:
+                self.handle_line(line)
+        finally:
+            self.worker.service.close_project()
+        return 0
+
+
+class _CaptureIO:
+    def __init__(self) -> None:
+        self._parts: list[str] = []
+
+    def write(self, s: str) -> int:
+        self._parts.append(s)
+        return len(s)
+
+    def flush(self) -> None:
+        pass
+
+    def getvalue(self) -> str:
+        return "".join(self._parts)
+
+    def clear(self) -> None:
+        self._parts.clear()
+
+
+class _EmptyIO:
+    def __iter__(self):
+        return iter(())

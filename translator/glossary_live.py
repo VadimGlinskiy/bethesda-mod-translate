@@ -18,7 +18,7 @@ _GENERIC_MODIFIERS = frozenset({
     'sharp', 'blunt', 'small', 'large', 'medium', 'worn', 'new', 'old',
 })
 
-# Fallout 4 default GRUP priority order for entity batching (G02.3)
+# Default GRUP priority order for entity batching (G02.3)
 ENTITY_GRUP_PRIORITY: dict[str, int] = {
     'FACT': 1, 'NPC_': 1, 'CLAS': 1,
     'LCTN': 2, 'CELL': 2, 'WRLD': 2,

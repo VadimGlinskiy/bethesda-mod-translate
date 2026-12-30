@@ -24,7 +24,14 @@ python $BT --game <game> --info
 | `oblivion` (`obl`) | 1C Oblivion | cp1251 | `ё`, `Ё`, `«»`, `—`, `–`, `…` | [references/oblivion.md](references/oblivion.md) |
 | `morrowind` (`mw`) | 1C/Akella Morrowind | cp1251 | `—`, `–`, `…` | [references/morrowind.md](references/morrowind.md) |
 
-## 1. Рабочий цикл
+## 1. Выбор транспорта (MCP → CLI)
+
+1. Если в текущей сессии зарегистрированы инструменты **`bmt_*`** (см. [docs/MCP_SETUP.md](docs/MCP_SETUP.md)), используй MCP: `bmt_project_open` → `bmt_task_next` → `bmt_task_submit` (inline `response` + `op_id` + `next=true`) → `bmt_glossary_lookup` → `bmt_finalize`.
+2. Если MCP не подключён — используй CLI `bethesda_translate.py` (цикл ниже). Наличие EXE не доказывает регистрацию MCP.
+3. При обрыве **перед** переключением MCP ↔ CLI сверь `bmt_operation_status(op_id)` / `progress` — не запускай повторный `prepare` и не выдавай вторую задачу вместо потерянного ответа.
+4. Транспорт отделён от исполнителя: в режиме агента внешние облачные модели и провайдеры не вызываются.
+
+## 2. Рабочий цикл (CLI)
 
 1. **Старт / возобновление:**
    ```powershell
@@ -50,7 +57,7 @@ python $BT --game <game> --info
    # D:\Projects\skills\mod-translation-qa\dist\ModQA-Desktop-light-win-x64\ModQA.exe
    ```
 
-## 2. Общие правила (для всех 6 игр)
+## 3. Общие правила (для всех 6 игр)
 
 1. **Не читай** сырой XML, SQLite или полный глоссарий напрямую — всю механику делает Python CLI.
 2. **Кодировка и типографика:** строго соблюдай таблицу выше и `references/<game>.md`. Не ставь пробелы перед `!` и `?`.

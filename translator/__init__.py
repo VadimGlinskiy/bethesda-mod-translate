@@ -1,1 +1,1 @@
-"""Core automation modules for Oblivion Mod Translator."""
+"""Core automation modules for Bethesda Mod Translator."""

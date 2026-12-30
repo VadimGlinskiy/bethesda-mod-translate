@@ -72,13 +72,46 @@ def _apply_forbidden_glyphs(gid: str) -> None:
         pass
 
 
+def _force_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr, sys.stdin):
+        reconf = getattr(stream, "reconfigure", None)
+        if callable(reconf):
+            try:
+                reconf(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _force_utf8_stdio()
     args = list(sys.argv[1:] if argv is None else argv)
     config = load_profiles()
 
     if not args or args[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
+
+    if args[0] == "worker" and ("--stdio" in args[1:] or len(args) == 1):
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from translator.worker import WorkerServer
+        return WorkerServer(profiles=config).run()
+
+    if args[0] == "mcp" and ("--stdio" in args[1:] or len(args) == 1):
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from translator.mcp_server import McpStdioServer
+        roots: list[Path] = []
+        i = 1
+        while i < len(args):
+            if args[i] == "--allowed-root" and i + 1 < len(args):
+                roots.append(Path(args[i + 1]))
+                i += 2
+                continue
+            if args[i].startswith("--allowed-root="):
+                roots.append(Path(args[i].split("=", 1)[1]))
+            i += 1
+        return McpStdioServer(profiles=config, allowed_roots=roots).run()
 
     if args[0] == "--list-games":
         rows = []

@@ -87,7 +87,7 @@ class OpenAICompatClient:
                 err_body = ''
                 try:
                     err_body = ex.read().decode('utf-8', errors='replace')[:400]
-                except Exception:
+                except OSError:
                     pass
                 code = ex.code
                 if code in (301, 302, 303, 307, 308):

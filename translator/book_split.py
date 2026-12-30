@@ -1,4 +1,4 @@
-"""Safe hierarchical prose book splitter for the Oblivion agent queue (P0.1a-g).
+"""Safe hierarchical prose book splitter for the Bethesda mod translation agent queue (P0.1a-g).
 
 Never splits by arbitrary character count or random whitespace.
 Splits strictly by:

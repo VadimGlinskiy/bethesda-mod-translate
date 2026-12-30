@@ -5,10 +5,10 @@ import json
 import re
 from typing import Any
 
-# Ordered patterns for protected constructs in Oblivion XML strings:
+# Ordered patterns for protected constructs in Bethesda ESP/ESM XML strings:
 # - HTML tags (<FONT ...>, <BR>, <IMG ...>, <DIV ...>, </...>)
 # - Percent escape (%%) before printf-style format specifiers (%s, %d, %.0f, %+2.1f, etc.)
-# - Named Oblivion/EET4 placeholders (%PCName, %PCRank, etc.)
+# - Named game/EET4 placeholders (%PCName, %PCRank, etc.)
 _CLOSE_TAG_RE = re.compile(r'</([A-Za-z][A-Za-z0-9:_-]*)\s*>')
 _PROTECTED_PATTERNS = re.compile(
     r'(?P<tag>(?i:'
