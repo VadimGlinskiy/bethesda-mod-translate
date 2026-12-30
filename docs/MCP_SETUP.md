@@ -18,6 +18,29 @@ args = [
 ```
 *(Каталог `<repo>\work` добавляется в `allowed_roots` автоматически. Если рабочие папки лежат отдельно, добавьте второй `--allowed-root "<path_to_work>"`. Для portable EXE замените `command` на `<path_to_repo>\dist\bethesda-translate\bethesda-translate.exe` и уберите путь к `.py` из `args`.)*
 
+### OpenCode (`opencode.json` или `~/.config/opencode/opencode.json`)
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "bethesda-mod-translate": {
+        "type": "local",
+        "command": [
+          "python",
+          "<path_to_repo>\\bethesda_translate.py",
+          "mcp",
+          "--stdio",
+          "--allowed-root",
+          "<path_to_xml_dir>"
+        ]
+      }
+    }
+  }
+}
+```
+*(В старых минорных версиях OpenCode сервер указывается напрямую в `mcp["bethesda-mod-translate"]` без вложенного `servers`. Для portable EXE замените первые два элемента `command` на `"<path_to_repo>\\dist\\bethesda-translate\\bethesda-translate.exe"`.)*
+
 ### Antigravity (`~/.gemini/antigravity/mcp_config.json`) и универсальный JSON (`mcpServers`)
 ```json
 {
