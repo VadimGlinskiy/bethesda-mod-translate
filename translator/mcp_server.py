@@ -197,7 +197,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "bmt_finalize",
-        "description": "Validate and assemble final translated XML (supports dry_run).",
+        "description": "Validate and assemble final translated XML (refuses incomplete projects unless allow_partial=true; supports dry_run).",
         "inputSchema": {
             "type": "object",
             "required": ["xml_path", "output_path"],
@@ -205,6 +205,7 @@ TOOLS: list[dict[str, Any]] = [
                 "xml_path": {"type": "string"},
                 "output_path": {"type": "string"},
                 "dry_run": {"type": "boolean"},
+                "allow_partial": {"type": "boolean"},
             },
         },
     },

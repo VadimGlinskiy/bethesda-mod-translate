@@ -80,6 +80,8 @@ def _read_sqlite_meta_ro(work_dir: Path) -> dict[str, Any]:
                 info["validated_records"] = int(row_v[0]) if row_v else 0
                 row_r = conn.execute("SELECT COUNT(*) FROM records WHERE status='review'").fetchone()
                 info["review_records"] = int(row_r[0]) if row_r else 0
+                chunk_rows = conn.execute("SELECT chunk, status, COUNT(*) FROM records GROUP BY chunk, status").fetchall()
+                info["chunk_status_counts"] = [(str(r[0] or ""), str(r[1] or ""), int(r[2])) for r in chunk_rows]
         finally:
             conn.close()
     except sqlite3.Error as exc:
@@ -230,6 +232,63 @@ def inspect_project(
                 stop_reason = "source_xml_mismatch"
                 next_action = "update_preview_or_new_work"
 
+    def _cat_from_chunk(chunk_name: str, chunks_meta: dict[str, Any]) -> str:
+        meta = chunks_meta.get(chunk_name)
+        if isinstance(meta, dict) and meta.get("type"):
+            return str(meta["type"]).strip().lower()
+        pref = chunk_name.split("_", 1)[0].strip().lower()
+        return {
+            "ent": "entity",
+            "entity": "entity",
+            "book": "book",
+            "books": "book",
+            "quest": "quest",
+            "quests": "quest",
+            "dial": "dialogue",
+            "dialogue": "dialogue",
+            "scpt": "script",
+            "script": "script",
+            "status": "status",
+        }.get(pref, pref or "other")
+
+    chunks_meta = (manifest or {}).get("chunks") if isinstance((manifest or {}).get("chunks"), dict) else {}
+    cat_req: dict[str, int] = {}
+    for cname, cmeta in chunks_meta.items():
+        if isinstance(cmeta, dict):
+            cat = _cat_from_chunk(str(cname), chunks_meta)
+            cat_req[cat] = cat_req.get(cat, 0) + int(cmeta.get("count") or 0)
+    cat_val: dict[str, int] = {}
+    cat_rev: dict[str, int] = {}
+    for cname, st_name, cnt in (sq.get("chunk_status_counts") or []):
+        cat = _cat_from_chunk(cname, chunks_meta)
+        if st_name == "validated":
+            cat_val[cat] = cat_val.get(cat, 0) + cnt
+        elif st_name == "review":
+            cat_rev[cat] = cat_rev.get(cat, 0) + cnt
+    categories: dict[str, dict[str, Any]] = {}
+    for cat in sorted(set(cat_req) | set(cat_val) | set(cat_rev)):
+        req_c = cat_req.get(cat, 0)
+        val_c = cat_val.get(cat, 0)
+        rev_c = cat_rev.get(cat, 0)
+        rem_c = max(0, req_c - val_c) if req_c > 0 else 0
+        if rev_c > 0:
+            c_status = "blocked_review"
+        elif req_c > 0 and rem_c == 0:
+            c_status = "complete"
+        elif val_c > 0 and rem_c > 0:
+            c_status = "in_progress"
+        elif rem_c > 0:
+            c_status = "pending"
+        else:
+            c_status = "complete"
+        categories[cat] = {
+            "required": req_c,
+            "validated": val_c,
+            "remaining": rem_c,
+            "review": rev_c,
+            "status": c_status,
+        }
+
     required_total = len(((manifest or {}).get("translation_plan") or {}).get("required_indices") or [])
     validated_records = sq.get("validated_records")
     review_records = int(sq.get("review_records") or 0)
@@ -278,6 +337,7 @@ def inspect_project(
         "required_total": required_total or None,
         "remaining_records": remaining_records,
         "review_records": review_records,
+        "categories": categories,
         "stop_reason": stop_reason,
         "next_action": next_action,
     }

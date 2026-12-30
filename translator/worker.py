@@ -741,12 +741,39 @@ class WorkerServer:
         sess = self._require_project()
         xml_path = str(params.get("xml_path") or "").strip()
         out_path = str(params.get("output_path") or "").strip()
+        dry_run = bool(params.get("dry_run"))
+        allow_partial = bool(params.get("allow_partial"))
         if not xml_path or not out_path:
             raise WorkerError("bad_request", "xml_path and output_path are required")
+        info = inspect_project(sess.work_dir, game=sess.game)
+        incomplete = {
+            k: v for k, v in (info.get("categories") or {}).items()
+            if v.get("status") != "complete"
+        }
+        would_block = info.get("stage") != "ready_to_finalize"
+        if not dry_run and not allow_partial and would_block:
+            summary = ", ".join(
+                f"{k}={v['status']}(rem={v['remaining']},rev={v['review']})"
+                for k, v in sorted(incomplete.items())
+            )
+            raise WorkerError(
+                "conflict",
+                f"cannot finalize incomplete project (stage={info.get('stage')}, "
+                f"remaining={info.get('remaining_records')}, open={info.get('open_tasks')}, "
+                f"partial={info.get('partial_tasks')}, review={info.get('review_records')}, "
+                f"categories=[{summary}]). Finish remaining tasks or pass allow_partial=true.",
+            )
         args = ["finalize", xml_path, "--work", str(sess.work_dir), "--output", out_path]
-        if params.get("dry_run"):
+        if dry_run:
             args.append("--dry-run")
-        return self._invoke_cli(args)
+        res = self._invoke_cli(args)
+        return {
+            **res,
+            "stage": info.get("stage"),
+            "categories": info.get("categories") or {},
+            "would_block": would_block,
+            "allow_partial": allow_partial,
+        }
 
     def _session_pause(self, _params: dict[str, Any]) -> dict[str, Any]:
         self.pause_event.set()
