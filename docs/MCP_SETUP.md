@@ -14,9 +14,11 @@ args = [
   "--stdio",
   "--allowed-root",
   "D:\\Projects\\ESP",
+  "--allowed-root",
+  "D:\\Projects\\skills\\bethesda-mod-translate\\work",
 ]
 ```
-*(Либо через собранный portable EXE: `command = "D:\\Projects\\skills\\bethesda-mod-translate\\dist\\bethesda-translate\\bethesda-translate.exe"`, `args = ["mcp", "--stdio", "--allowed-root", "D:\\Projects\\ESP"]`.)*
+*(Если папки `work/` лежат отдельно от каталога с XML, добавляйте второй `--allowed-root` — без него MCP отклонит обращение к рабочей папке. Для portable EXE замените `command` на `D:\\Projects\\skills\\bethesda-mod-translate\\dist\\bethesda-translate\\bethesda-translate.exe` и уберите путь к `.py` из `args`.)*
 
 ### Универсальный JSON (`mcpServers`)
 ```json
@@ -29,7 +31,9 @@ args = [
         "mcp",
         "--stdio",
         "--allowed-root",
-        "D:\\Projects\\ESP"
+        "D:\\Projects\\ESP",
+        "--allowed-root",
+        "D:\\Projects\\skills\\bethesda-mod-translate\\work"
       ]
     }
   }
