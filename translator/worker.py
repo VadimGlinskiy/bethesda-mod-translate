@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from translator.cache import BoundedLruCache, CacheKey, file_stat_sig
+from translator.game_profiles import apply_game_profile, canonicalize_game_id
 from translator.service import ProjectService, inspect_project
 
 PROTOCOL_VERSION = "1.0"
@@ -221,14 +222,17 @@ class WorkerServer:
 
     def _invoke_cli(self, sub_args: list[str]) -> dict[str, Any]:
         sess = self._require_project()
+        if not sess.game:
+            raise WorkerError("bad_request", "GAME_PROFILE_MISSING: active session has no resolved game profile")
         import io
         from contextlib import redirect_stdout
+        prof = apply_game_profile(sess.game, profiles=self.profiles or None)
         from translator import eet_tool_impl
 
         buf = io.StringIO()
         old_argv = sys.argv
         try:
-            sys.argv = [f"bethesda-translate --game {sess.game or 'skyrim'}", *sub_args]
+            sys.argv = [f"bethesda-translate --game {prof.game_id}", *sub_args]
             with redirect_stdout(buf):
                 rc = int(eet_tool_impl.main() or 0)
         except SystemExit as exc:
@@ -244,6 +248,8 @@ class WorkerServer:
 
     def _task_next(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()
+        if sess.read_only:
+            raise WorkerError("conflict", "project is opened read_only; reopen with read_only=false to issue tasks")
         if self.cancel_event.is_set():
             raise WorkerError("conflict", "session is cancelled")
         args = ["next-task", "--work", str(sess.work_dir)]

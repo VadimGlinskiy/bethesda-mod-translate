@@ -803,11 +803,15 @@ def cmd_prepare(args):
     (work_dir / 'dups.json').write_text(json.dumps(dups_map, ensure_ascii=False, indent=2), encoding='utf-8')
     (work_dir / 'status_issues.json').write_text(json.dumps(status_issues, ensure_ascii=False, indent=2), encoding='utf-8')
 
+    _src_sha = _sha256_bytes(raw)
+    _existing_pid = str((previous_manifest or {}).get('project_id') or '').strip()
     manifest = {
         'schema_version': 1,
+        'game': GAME_ID,
+        'project_id': _existing_pid or f'{GAME_ID}_{_src_sha[:16]}',
         'mod_xml': str(mod_path),
         'logical_mod_key': logical_mod_stem(mod_path),
-        'source_xml_sha256': _sha256_bytes(raw),
+        'source_xml_sha256': _src_sha,
         'total_esps': len(esps),
         'bom': has_bom,
         'crlf': has_crlf,

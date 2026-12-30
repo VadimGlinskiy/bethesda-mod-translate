@@ -1,0 +1,124 @@
+"""Canonical game profile resolution and dynamic runtime application (BMT-01, BMT-02, BMT-08)."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
+PROFILES_PATH = ROOT / "games" / "profiles.json"
+
+SKIP_FIELDS_BY_GAME: dict[str, set[tuple[str, str]]] = {
+    "skyrim": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
+    "fallout4": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
+    "fallout3": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
+    "vegas": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
+    "oblivion": {("INFO", "SCTX"), ("QUST", "SCTX"), ("SCPT", "SCTX"), ("SCPT", "SCDA")},
+    "morrowind": {("INFO", "SCTX"), ("INFO", "BNAM"), ("INFO", "SCVR")},
+}
+
+FORBIDDEN_GLYPHS_BY_GAME: dict[str, frozenset[str]] = {
+    "skyrim": frozenset("ёЁ—–…"),
+    "fallout4": frozenset(),
+    "fallout3": frozenset("«»"),
+    "vegas": frozenset(),
+    "oblivion": frozenset("ёЁ«»—–…"),
+    "morrowind": frozenset("—–…"),
+}
+
+
+@dataclass(frozen=True)
+class GameProfile:
+    game_id: str
+    label: str
+    encoding: str
+    cp1251: bool
+    forbidden_glyphs: frozenset[str]
+    skip_fields: frozenset[tuple[str, str]]
+    bdd_path: str
+    qa_profile: str
+    aliases: tuple[str, ...] = ()
+
+
+def load_profiles_json(path: Path | None = None) -> dict[str, Any]:
+    target = path if path is not None else PROFILES_PATH
+    return json.loads(target.read_text(encoding="utf-8"))
+
+
+def canonicalize_game_id(raw: str, *, profiles: dict[str, Any] | None = None) -> str:
+    """Resolve a canonical game ID or alias; raise ValueError for unknown/empty IDs."""
+    cfg = profiles if profiles is not None else load_profiles_json()
+    games = cfg.get("games") or {}
+    needle = str(raw or "").strip().lower()
+    if not needle:
+        valid = ", ".join(sorted(games.keys()))
+        raise ValueError(f"Game profile is required. Valid games: {valid}")
+    if needle in games:
+        return needle
+    for gid, meta in games.items():
+        if needle in {str(a).strip().lower() for a in (meta.get("aliases") or ())}:
+            return gid
+    valid = ", ".join(sorted(games.keys()))
+    raise ValueError(f"Unknown game profile '{raw}'. Valid games: {valid}")
+
+
+def build_game_profile(
+    raw_game: str,
+    *,
+    profiles: dict[str, Any] | None = None,
+    bdd_override: str = "",
+) -> GameProfile:
+    cfg = profiles if profiles is not None else load_profiles_json()
+    gid = canonicalize_game_id(raw_game, profiles=cfg)
+    meta = cfg["games"][gid]
+    enc = str(meta.get("encoding") or "utf-8").lower()
+    bdd = bdd_override or os.environ.get("BDD_SOURCE", "") or str(meta.get("bdd_path") or "")
+    return GameProfile(
+        game_id=gid,
+        label=str(meta.get("label") or gid),
+        encoding=enc,
+        cp1251=(enc == "cp1251"),
+        forbidden_glyphs=FORBIDDEN_GLYPHS_BY_GAME.get(gid, frozenset()),
+        skip_fields=frozenset(SKIP_FIELDS_BY_GAME.get(gid, set())),
+        bdd_path=bdd,
+        qa_profile=str(meta.get("qa_profile") or gid),
+        aliases=tuple(str(a) for a in (meta.get("aliases") or ())),
+    )
+
+
+def apply_game_profile(
+    raw_game: str,
+    *,
+    profiles: dict[str, Any] | None = None,
+    bdd_override: str = "",
+) -> GameProfile:
+    """Apply resolved GameProfile to env, text_utils, and eet_tool_impl on every operation."""
+    prof = build_game_profile(raw_game, profiles=profiles, bdd_override=bdd_override)
+    os.environ["BMT_GAME_ID"] = prof.game_id
+    os.environ["BMT_GAME_TITLE"] = prof.label
+    os.environ["BMT_GAME_LABEL"] = prof.label
+    os.environ["BMT_CP1251"] = "1" if prof.cp1251 else "0"
+    os.environ["BMT_SKIP_FIELDS"] = json.dumps([list(pair) for pair in sorted(prof.skip_fields)])
+    os.environ["BMT_DB_PATH"] = prof.bdd_path
+
+    # Update live module globals if already imported (fixes BMT-01 when switching games in one PID).
+    from translator import text_utils
+    if hasattr(text_utils, "FORBIDDEN_GLYPHS"):
+        text_utils.FORBIDDEN_GLYPHS = set(prof.forbidden_glyphs)
+
+    if "translator.eet_tool_impl" in sys.modules:
+        tool = sys.modules["translator.eet_tool_impl"]
+        tool.GAME_ID = prof.game_id
+        tool.GAME_TITLE = prof.label
+        tool.GAME_LABEL = prof.label
+        tool.CP1251 = prof.cp1251
+        tool.CHECK_CP1251 = prof.cp1251
+        tool.SKIP_FIELDS = set(prof.skip_fields)
+        tool.DEFAULT_DB = Path(prof.bdd_path) if prof.bdd_path else (tool.REPO_DIR / "data" / "bdd.sqlite")
+        if hasattr(tool, "FORBIDDEN_GLYPHS"):
+            tool.FORBIDDEN_GLYPHS = set(prof.forbidden_glyphs)
+
+    return prof

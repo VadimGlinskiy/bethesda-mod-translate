@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import Any
 
 
+from translator.game_profiles import canonicalize_game_id
+
+
 def _sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
@@ -53,7 +56,13 @@ def _read_sqlite_meta_ro(work_dir: Path) -> dict[str, Any]:
             if "schema_version" in tables:
                 row = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()
                 info["schema_version"] = row[0] if row else None
-            if "project_meta" in tables:
+            if "meta" in tables:
+                rows = conn.execute("SELECT key, value FROM meta").fetchall()
+                meta = {str(k): str(v) for k, v in rows}
+                info["project_id"] = meta.get("project_id", "")
+                info["logical_mod_key"] = meta.get("logical_mod_key", "")
+                info["game"] = meta.get("game", "")
+            elif "project_meta" in tables:
                 rows = conn.execute("SELECT key, value FROM project_meta").fetchall()
                 meta = {str(k): str(v) for k, v in rows}
                 info["project_id"] = meta.get("project_id", "")
@@ -134,8 +143,34 @@ def inspect_project(
     if not recorded_sha and (wd / "orig_backup.xml").is_file():
         recorded_sha = _sha256_file(wd / "orig_backup.xml")
 
-    eff_game = game or str((manifest or {}).get("game") or sq.get("game") or "")
-    project_id = str((manifest or {}).get("project_id") or sq.get("project_id") or "")
+    def _safe_canon(val: str) -> str:
+        s = str(val or "").strip()
+        if not s:
+            return ""
+        try:
+            return canonicalize_game_id(s)
+        except ValueError:
+            return s.lower()
+
+    req_game = ""
+    if str(game or "").strip():
+        try:
+            req_game = canonicalize_game_id(game)
+        except ValueError as exc:
+            return {
+                "exists": True,
+                "compatible": False,
+                "work_dir": str(wd),
+                "game": "",
+                "stage": "invalid_game",
+                "stop_reason": f"UNKNOWN_GAME_PROFILE: {exc}",
+                "next_action": "provide_valid_game",
+            }
+
+    mf_game = _safe_canon(str((manifest or {}).get("game") or ""))
+    sq_game = _safe_canon(str(sq.get("game") or ""))
+
+    project_id = str(sq.get("project_id") or (manifest or {}).get("project_id") or "")
     logical_mod_key = str((manifest or {}).get("logical_mod_key") or sq.get("logical_mod_key") or "")
     scope = (manifest or {}).get("scope")
 
@@ -143,6 +178,21 @@ def inspect_project(
     compatible = True
     stop_reason = ""
     next_action = "progress"
+    expected_game = mf_game or sq_game
+    eff_game = expected_game or req_game
+
+    if mf_game and sq_game and mf_game != sq_game:
+        compatible = False
+        stop_reason = f"GAME_PROFILE_CONFLICT: manifest={mf_game} sqlite={sq_game}"
+        next_action = "inspect_or_recover"
+    elif req_game and expected_game and req_game != expected_game:
+        compatible = False
+        stop_reason = f"GAME_PROFILE_MISMATCH: expected={expected_game} got={req_game}"
+        next_action = "use_matching_game_profile"
+    elif not eff_game:
+        compatible = False
+        stop_reason = "GAME_PROFILE_MISSING"
+        next_action = "specify_game_profile"
 
     if xml_path is not None:
         xp = Path(xml_path)

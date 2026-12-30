@@ -167,14 +167,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    _configure_env(gid, meta, bdd_override)
-    _apply_forbidden_glyphs(gid)
-
+    from translator.game_profiles import apply_game_profile
+    prof = apply_game_profile(gid, profiles=config, bdd_override=bdd_override)
     from translator import eet_tool_impl
 
     old_argv = sys.argv
     try:
-        sys.argv = [f"bethesda-translate --game {gid}", *cleaned]
+        sys.argv = [f"bethesda-translate --game {prof.game_id}", *cleaned]
         res = eet_tool_impl.main()
         return int(res or 0)
     finally:

@@ -143,10 +143,17 @@ class ProjectState:
                 existing_proj = conn.execute(
                     "SELECT value FROM meta WHERE key = 'project_id'"
                 ).fetchone()
+                _mf_pid = ''
+                try:
+                    _mf_path = self.db_path.parent.parent / 'manifest.json'
+                    if _mf_path.is_file():
+                        _mf_pid = str(json.loads(_mf_path.read_text(encoding='utf-8')).get('project_id') or '').strip()
+                except (OSError, ValueError):
+                    _mf_pid = ''
                 project_id = (
                     existing_proj['value']
                     if existing_proj is not None
-                    else f'{source_xml_sha256[:12]}_{uuid.uuid4().hex[:8]}'
+                    else (_mf_pid or f'{source_xml_sha256[:12]}_{uuid.uuid4().hex[:8]}')
                 )
                 conn.executemany(
                     'INSERT INTO meta(key, value) VALUES (?, ?) '

@@ -27,9 +27,11 @@ python $BT --game <game> --info
 
 Если в сессии доступны [инструменты MCP](docs/MCP_SETUP.md) `bmt_*`, работай через них. Наличие EXE само по себе не означает, что MCP подключён.
 
-1. Открой проект через `bmt_project_open` и получи задание через `bmt_task_next`.
-2. Сверяй термины через `bmt_glossary_lookup`. В `bmt_task_submit` передавай `response` прямо в запросе, указывай `op_id` и `next=true`. Если ответ уже содержит следующее задание, работай с ним.
-3. Когда очередь завершена, вызови `bmt_finalize` и проверь итоговый XML по инструкции ниже.
+1. Для **нового** проекта сначала подготовь `work` через CLI: `python $BT --game <game> start "<mod.xml>" --work "<work>"`.
+2. Для **просмотра** открывай проект с `read_only=true` (`bmt_task_next` в этом режиме заблокирован и не расходует задачи).
+3. Для **перевода** открой проект через `bmt_project_open(work_dir=..., xml_path=..., game="<game>", read_only=false)` и получи задание через `bmt_task_next`.
+4. Сверяй термины через `bmt_glossary_lookup`. В `bmt_task_submit` передавай `response` прямо в запросе, указывай `op_id` и `next=true`. Если ответ уже содержит следующее задание, работай с ним.
+5. Когда очередь завершена, вызови `bmt_finalize` (указав `xml_path` и `output_path`) и проверь итоговый XML по инструкции ниже.
 
 Без MCP используй CLI. При обрыве связи перед сменой MCP на CLI или обратно проверь `bmt_operation_status(op_id)` или `progress`. Не повторяй `prepare` и не запрашивай второе задание взамен потерянного ответа.
 
@@ -58,7 +60,7 @@ python $BT --game <game> --info
 4. Когда очередь завершена, собери XML.
 
    ```powershell
-   python $BT --game <game> finalize --work "<work>"
+   python $BT --game <game> finalize "<mod.xml>" --work "<work>" --output "<work>\<mod_ru.xml>"
    ```
 ## Проверка после сборки
 
