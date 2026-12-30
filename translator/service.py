@@ -17,12 +17,29 @@ from typing import Any
 from translator.game_profiles import GameProfile, build_game_profile, canonicalize_game_id
 
 
+_SHA256_CACHE: dict[tuple[str, int, int], str] = {}
+_SHA256_CACHE_MAX = 128
+
+
 def _sha256_file(path: Path) -> str:
+    try:
+        st = path.stat()
+        key = (str(path.resolve()), st.st_mtime_ns, st.st_size)
+        hit = _SHA256_CACHE.get(key)
+        if hit is not None:
+            return hit
+    except OSError:
+        key = None
     h = hashlib.sha256()
     with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
-    return h.hexdigest()
+    digest = h.hexdigest()
+    if key is not None:
+        if len(_SHA256_CACHE) >= _SHA256_CACHE_MAX:
+            _SHA256_CACHE.clear()
+        _SHA256_CACHE[key] = digest
+    return digest
 
 
 def _normalize_sha(raw: Any) -> str:

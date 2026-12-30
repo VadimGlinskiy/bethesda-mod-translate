@@ -530,13 +530,26 @@ class WorkerServer:
         if source in ("glossary", "all"):
             dec_path = sess.work_dir / "state" / "glossary_decisions.json"
             if dec_path.is_file():
-                try:
-                    raw = json.loads(dec_path.read_text(encoding="utf-8"))
-                except (OSError, ValueError) as exc:
-                    raise WorkerError("internal_error", f"cannot read glossary_decisions.json: {exc}") from exc
-                entries = raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])
-                for item in entries:
-                    blob = json.dumps(item, ensure_ascii=False).lower()
+                ck = CacheKey(
+                    game=sess.game,
+                    project_id=sess.project_id,
+                    xml_sha256=sess.source_xml_sha256,
+                    kind="glossary_decisions_index",
+                    subkey="v1",
+                    glossary_sig=file_stat_sig(dec_path),
+                    sqlite_sig=(0, 0),
+                    bdd_sig=(0, 0),
+                )
+                indexed = self.cache.get(ck)
+                if indexed is None:
+                    try:
+                        raw = json.loads(dec_path.read_text(encoding="utf-8"))
+                    except (OSError, ValueError) as exc:
+                        raise WorkerError("internal_error", f"cannot read glossary_decisions.json: {exc}") from exc
+                    entries = raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])
+                    indexed = [(json.dumps(item, ensure_ascii=False).lower(), item) for item in entries]
+                    self.cache.set(ck, indexed)
+                for blob, item in indexed:
                     if query_l in blob:
                         matches.append(item)
                         if len(matches) >= limit:
