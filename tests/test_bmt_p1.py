@@ -260,6 +260,24 @@ class TestBmtP1(unittest.TestCase):
             cands = discover_candidates(base, logical_mod_key="legacymod_")
             self.assertEqual(len(cands), 6)
 
+    def test_tenth_person_scoped_profile_does_not_leak_bdd_source(self) -> None:
+        cfg = load_profiles_json()
+        with tempfile.TemporaryDirectory(prefix="bmt_10p_") as td:
+            arch_sky = Path(td) / "BDD_SkyrimSE_EN-RU.xml.gz"
+            arch_sky.write_bytes(b"fake")
+            cfg["games"]["skyrim"]["bdd_path"] = str(Path(td) / "missing_sky.sqlite")
+            cfg["games"]["skyrim"]["bdd_archive"] = str(arch_sky)
+            os.environ.pop("BDD_SOURCE", None)
+            os.environ.pop("BMT_BDD_FILE_NAME", None)
+            with scoped_game_profile("skyrim", profiles=cfg):
+                self.assertEqual(os.environ.get("BDD_SOURCE"), str(arch_sky))
+                self.assertEqual(os.environ.get("BMT_BDD_FILE_NAME"), "BDD_SkyrimSE_EN-RU.xml.gz")
+            self.assertIsNone(os.environ.get("BDD_SOURCE"))
+            self.assertIsNone(os.environ.get("BMT_BDD_FILE_NAME"))
+            # Subsequent profile must NOT inherit Skyrim's BDD archive.
+            with scoped_game_profile("fallout4", profiles=cfg) as fo4:
+                self.assertNotIn("skyrim", fo4.bdd_path.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

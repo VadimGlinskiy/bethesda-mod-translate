@@ -178,6 +178,8 @@ def scoped_game_profile(
         "BMT_CP1251",
         "BMT_SKIP_FIELDS",
         "BMT_DB_PATH",
+        "BMT_BDD_FILE_NAME",
+        "BDD_SOURCE",
     )
     with _PROFILE_LOCK:
         old_env = {k: os.environ.get(k) for k in env_keys}
