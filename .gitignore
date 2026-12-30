@@ -3,5 +3,8 @@ __pycache__/
 *.pyo
 .pytest_cache/
 work/
+data/*/bdd.sqlite
+data/*/bdd.sqlite.tmp
+data/*/bdd.sqlite.*.tmp
 dist/
 build/

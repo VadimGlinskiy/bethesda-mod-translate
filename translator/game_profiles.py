@@ -45,6 +45,7 @@ class GameProfile:
     bdd_path: str
     qa_profile: str
     aliases: tuple[str, ...] = ()
+    bdd_archive: str = ""
 
 
 def load_profiles_json(path: Path | None = None) -> dict[str, Any]:
@@ -90,6 +91,7 @@ def build_game_profile(
         bdd_path=bdd,
         qa_profile=str(meta.get("qa_profile") or gid),
         aliases=tuple(str(a) for a in (meta.get("aliases") or ())),
+        bdd_archive=str(meta.get("bdd_archive") or ""),
     )
 
 
@@ -107,6 +109,10 @@ def apply_game_profile(
     os.environ["BMT_CP1251"] = "1" if prof.cp1251 else "0"
     os.environ["BMT_SKIP_FIELDS"] = json.dumps([list(pair) for pair in sorted(prof.skip_fields)])
     os.environ["BMT_DB_PATH"] = prof.bdd_path
+    if prof.bdd_archive:
+        os.environ["BMT_BDD_FILE_NAME"] = Path(prof.bdd_archive).name
+        if not os.environ.get("BDD_SOURCE") and not Path(prof.bdd_path).is_file():
+            os.environ["BDD_SOURCE"] = prof.bdd_archive
 
     # Update live module globals if already imported (fixes BMT-01 when switching games in one PID).
     from translator import text_utils

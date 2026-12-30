@@ -116,7 +116,9 @@ def main(argv: list[str] | None = None) -> int:
     if args[0] == "--list-games":
         rows = []
         for gid, meta in config["games"].items():
-            bdd_ok = Path(meta["bdd_path"]).is_file()
+            bdd_p = Path(meta["bdd_path"])
+            arch_p = Path(meta.get("bdd_archive", "")) if meta.get("bdd_archive") else None
+            bdd_ok = bdd_p.is_file() or (arch_p is not None and arch_p.is_file())
             rows.append({
                 "game": gid,
                 "label": meta["label"],
