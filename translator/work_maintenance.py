@@ -169,23 +169,38 @@ def verify_output(
             if jf.name == 'script_messages.json':
                 continue
             try:
-                data = json.loads(jf.read_text(encoding='utf-8'))
-            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-                errors.append(f'invalid JSON in {jf.name}')
+                raw_text = jf.read_text(encoding='utf-8')
+            except (OSError, UnicodeDecodeError):
+                errors.append(f'unreadable or invalid UTF-8 in {jf.name}')
+                continue
+            if not raw_text.strip():
+                errors.append(f'empty JSON file: {jf.name}')
+                continue
+            try:
+                data = json.loads(raw_text)
+            except json.JSONDecodeError as exc:
+                errors.append(f'invalid JSON in {jf.name}: {exc.msg}')
                 continue
             if not isinstance(data, dict):
+                errors.append(f'{jf.name}: expected JSON object (dict), got {type(data).__name__}')
                 continue
             for k, v in data.items():
-                if not str(k).isdecimal() or not isinstance(v, str):
+                if not isinstance(k, str) or not k.isascii() or not k.isdigit():
+                    errors.append(f'{jf.name}: invalid record index key {k!r}')
                     continue
                 idx = int(k)
+                if idx < 0 or idx >= len(out_esps):
+                    errors.append(f'{jf.name}: record index out of range: {k} (total records: {len(out_esps)})')
+                    continue
+                if not isinstance(v, str):
+                    errors.append(f'{jf.name}[{k}]: expected string value, got {type(v).__name__}')
+                    continue
                 checked_translations += 1
                 if v != v.strip():
                     whitespace_edges += 1
-                if idx < len(out_esps):
-                    actual = out_esps[idx].findtext('TRADUIT') or ''
-                    if actual != v:
-                        missing_in_xml += 1
+                actual = out_esps[idx].findtext('TRADUIT') or ''
+                if actual != v:
+                    missing_in_xml += 1
 
     if missing_in_xml:
         errors.append(f'{missing_in_xml} translations from out/*.json do not match output_xml')

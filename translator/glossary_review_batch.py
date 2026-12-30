@@ -421,6 +421,7 @@ def sync_approved_decisions(
     work_dir = Path(work_dir)
     # A01.12: SQLite-first path (zero dependency on derived JSON/Markdown exports)
     db_path = work_dir / 'state' / 'project.sqlite'
+    has_sqlite_decisions = False
     if db_path.is_file():
         import sqlite3
         from translator.migrations.runner import CURRENT_SCHEMA_VERSION, get_schema_version
@@ -431,16 +432,42 @@ def sync_approved_decisions(
                 _ev_cnt = int(_conn.execute('SELECT COUNT(*) FROM glossary_evidence').fetchone()[0] or 0)
                 if _ev_cnt > 0:
                     return sync_approved_from_sqlite(_conn, work_dir, dry_run=dry_run)
+                _dec_cnt = int(_conn.execute('SELECT COUNT(*) FROM glossary_decisions').fetchone()[0] or 0)
+                has_sqlite_decisions = _dec_cnt > 0
         finally:
             _conn.close()
 
     conflicts_path = work_dir / 'glossary_conflicts.json'
     out_dir = work_dir / 'out'
-    if not conflicts_path.is_file() or not out_dir.is_dir():
-        return {'ok': False, 'error': 'missing glossary_conflicts.json or out/'}
+    state_path = work_dir / 'state' / 'glossary_decisions.json'
+    if not conflicts_path.is_file():
+        has_file_decisions = False
+        if state_path.is_file():
+            try:
+                _gd = json.loads(state_path.read_text(encoding='utf-8'))
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+                return {'ok': False, 'error': 'missing glossary_conflicts.json and unreadable state/glossary_decisions.json'}
+            if isinstance(_gd, dict):
+                _raw_d = _gd.get('decisions')
+                has_file_decisions = bool(_raw_d)
+            else:
+                return {'ok': False, 'error': 'missing glossary_conflicts.json and invalid state/glossary_decisions.json'}
+        if has_file_decisions or has_sqlite_decisions:
+            return {'ok': False, 'error': 'missing glossary_conflicts.json while glossary decisions are present'}
+        return {
+            'ok': True,
+            'dry_run': dry_run,
+            'planned': 0,
+            'updated': 0,
+            'applied': 0,
+            'changes': [],
+            'sample_changes': [],
+        }
+
+    if not out_dir.is_dir():
+        return {'ok': False, 'error': 'missing out/'}
 
     conflicts = json.loads(conflicts_path.read_text(encoding='utf-8'))
-    state_path = work_dir / 'state' / 'glossary_decisions.json'
     if not state_path.is_file():
         return {'ok': True, 'dry_run': dry_run, 'planned': 0, 'updated': 0, 'changes': []}
 

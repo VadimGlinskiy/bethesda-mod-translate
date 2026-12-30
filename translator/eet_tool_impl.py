@@ -4885,6 +4885,23 @@ def cmd_doctor(args):
         sys.exit(1)
 
 
+def _load_work_source_sha256(work_dir: Path) -> tuple[dict[str, Any], str]:
+    """Read manifest.json (if present) and the recorded source XML SHA-256."""
+    manifest_path = work_dir / 'manifest.json'
+    manifest_data: dict[str, Any] = {}
+    if manifest_path.is_file():
+        data = json.loads(manifest_path.read_text(encoding='utf-8'))
+        if not isinstance(data, dict):
+            raise ValueError(f'manifest must be a JSON object: {manifest_path}')
+        manifest_data = data
+    expected = str(manifest_data.get('source_xml_sha256') or '').casefold().removeprefix('sha256:')
+    if not expected:
+        backup = work_dir / 'orig_backup.xml'
+        if backup.is_file():
+            expected = _sha256_file(backup).casefold()
+    return manifest_data, expected
+
+
 def cmd_start(args):
     """Unified entry command: auto-migrate/resume existing work or prepare new mod (A01.9)."""
     import sqlite3
@@ -4895,6 +4912,41 @@ def cmd_start(args):
     db_path = work_dir / 'state' / 'project.sqlite'
     manifest_path = work_dir / 'manifest.json'
     if db_path.is_file() or manifest_path.is_file():
+        if args.mod_xml:
+            mod_path = Path(args.mod_xml)
+            if not mod_path.is_file():
+                print(json.dumps({
+                    'ok': False,
+                    'error': f'source XML not found: {mod_path}',
+                    'work': str(work_dir),
+                    'mod_xml': str(mod_path),
+                }, ensure_ascii=False, indent=2))
+                sys.exit(2)
+            try:
+                _manifest_data, expected_sha256 = _load_work_source_sha256(work_dir)
+            except (OSError, ValueError) as ex:
+                print(json.dumps({
+                    'ok': False,
+                    'error': f'INCOMPATIBLE WORK: cannot read manifest for {work_dir}: {ex}',
+                    'work': str(work_dir),
+                }, ensure_ascii=False, indent=2))
+                sys.exit(6)
+            if expected_sha256:
+                actual_sha256 = _sha256_file(mod_path).casefold()
+                if actual_sha256 != expected_sha256:
+                    print(json.dumps({
+                        'ok': False,
+                        'error': (
+                            f'INCOMPATIBLE WORK: {mod_path} does not match the source XML recorded in {work_dir}. '
+                            'Use a separate --work directory for a different mod, or run update-preview/update '
+                            'for a new version of the same mod.'
+                        ),
+                        'work': str(work_dir),
+                        'mod_xml': str(mod_path),
+                        'expected_source_xml_sha256': expected_sha256,
+                        'actual_source_xml_sha256': actual_sha256,
+                    }, ensure_ascii=False, indent=2))
+                    sys.exit(6)
         if db_path.is_file():
             conn = sqlite3.connect(str(db_path), timeout=30.0)
             try:
@@ -4937,7 +4989,7 @@ def cmd_start(args):
 
 
 def cmd_finalize(args):
-    """Unified finalize pipeline: glossary-sync -> apply -> verify-output -> optional work-clean (G04.22)."""
+    """Unified finalize pipeline: validate -> glossary-sync -> apply -> verify-output -> optional work-clean (G04.22)."""
     from translator.glossary_review_batch import sync_approved_decisions
     from translator.work_maintenance import verify_output, work_clean
     work_dir = Path(args.work)
@@ -4945,6 +4997,69 @@ def cmd_finalize(args):
     output_xml = Path(args.output)
     dry_run = bool(args.dry_run)
     summary: dict[str, Any] = {'ok': True, 'dry_run': dry_run, 'steps': {}}
+
+    def _fail(code: int, message: str, **extra: Any) -> None:
+        summary['ok'] = False
+        summary['error'] = message
+        summary.update(extra)
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        sys.exit(code)
+
+    if not mod_xml.is_file():
+        _fail(2, f'source XML not found: {mod_xml}', work=str(work_dir), mod_xml=str(mod_xml))
+    manifest_path = work_dir / 'manifest.json'
+    backup = work_dir / 'orig_backup.xml'
+    if not manifest_path.is_file() and not backup.is_file():
+        _fail(6, f'INCOMPATIBLE WORK: manifest.json and orig_backup.xml are missing in {work_dir}', work=str(work_dir))
+    try:
+        manifest_data, expected_sha256 = _load_work_source_sha256(work_dir)
+    except (OSError, ValueError) as ex:
+        _fail(6, f'INCOMPATIBLE WORK: cannot read manifest for {work_dir}: {ex}', work=str(work_dir))
+
+    manifest_source_sha256 = str(manifest_data.get('source_xml_sha256') or '').casefold().removeprefix('sha256:')
+    if backup.is_file() and manifest_source_sha256:
+        backup_sha256 = _sha256_file(backup).casefold()
+        if backup_sha256 != manifest_source_sha256:
+            _fail(
+                6,
+                f'INCOMPATIBLE WORK: orig_backup.xml does not match manifest source hash: {backup}',
+                work=str(work_dir),
+            )
+    if expected_sha256:
+        allowed_hashes = {expected_sha256}
+        applied_hash = str(manifest_data.get('applied_xml_sha256') or '').casefold().removeprefix('sha256:')
+        if applied_hash:
+            allowed_hashes.add(applied_hash)
+        actual_sha256 = _sha256_file(mod_xml).casefold()
+        if actual_sha256 not in allowed_hashes:
+            _fail(
+                6,
+                (
+                    f'INCOMPATIBLE WORK: {mod_xml} does not match the source XML recorded in {work_dir}. '
+                    'Use a separate --work directory for a different mod, or run update-preview/update '
+                    'for a new version of the same mod.'
+                ),
+                work=str(work_dir),
+                mod_xml=str(mod_xml),
+                expected_source_xml_sha256=expected_sha256,
+                actual_source_xml_sha256=actual_sha256,
+            )
+
+    try:
+        _validate_safe_output_path(output_xml, mod_xml, work_dir)
+    except ValueError as ex:
+        _fail(2, f'ABORTED: {ex}', output=str(output_xml))
+
+    try:
+        pending_reviews = _read_pending_review_entries(work_dir)
+    except ValueError as ex:
+        _fail(3, f'ABORTED: {ex}')
+    if pending_reviews:
+        _fail(
+            3,
+            f"ABORTED: {len(pending_reviews)} mandatory review item(s) must be resolved in "
+            f"{work_dir / 'reports' / 'review.jsonl'} before safe assembly.",
+        )
 
     sync_res = sync_approved_decisions(work_dir, dry_run=dry_run)
     summary['steps']['glossary_sync'] = {

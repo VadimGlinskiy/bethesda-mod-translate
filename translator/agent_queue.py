@@ -9,6 +9,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -2263,6 +2264,60 @@ def reconcile_completed_outputs(
     return {'recovered': recovered, 'conflicts': conflicts}
 
 
+def _validate_envelope_binding(
+    tool,
+    raw_response: dict[str, Any],
+    expected_task_id: str,
+    *,
+    expected_dispatch_id: str | None = None,
+    expected_project_id: str | None = None,
+    expected_source_sha: str | None = None,
+    expected_part_index: int | None = None,
+) -> None:
+    declared_id = raw_response.get('task_id') or raw_response.get('task')
+    if declared_id is not None and str(declared_id) != expected_task_id:
+        tool._modern_fail(
+            3,
+            f'TASK MISMATCH: response declares task_id {declared_id!r}, expected {expected_task_id!r}',
+        )
+    declared_project = raw_response.get('project_id')
+    if declared_project is not None and expected_project_id and str(declared_project) != expected_project_id:
+        tool._modern_fail(
+            3,
+            f'PROJECT MISMATCH: response declares project_id {declared_project!r}, expected {expected_project_id!r}',
+        )
+    declared_sha = raw_response.get('source_xml_sha256')
+    if declared_sha is not None and expected_source_sha and str(declared_sha) != expected_source_sha:
+        tool._modern_fail(
+            3,
+            f'SOURCE MISMATCH: response declares source_xml_sha256 {declared_sha!r}, expected {expected_source_sha!r}',
+        )
+    if expected_dispatch_id is not None:
+        declared_dispatch = raw_response.get('dispatch_id')
+        if declared_id is None and declared_dispatch is None:
+            tool._modern_fail(
+                3,
+                'TASK MISMATCH: response must declare task_id and dispatch_id for newly issued tasks',
+            )
+        if declared_dispatch is not None and str(declared_dispatch) != expected_dispatch_id:
+            tool._modern_fail(
+                3,
+                f'TASK MISMATCH: response declares dispatch_id {declared_dispatch!r}, expected {expected_dispatch_id!r}',
+            )
+        if declared_dispatch is None:
+            tool._modern_fail(
+                3,
+                f'TASK MISMATCH: response missing required dispatch_id (expected {expected_dispatch_id!r})',
+            )
+        if expected_part_index is not None:
+            declared_part = raw_response.get('part_index')
+            if declared_part is not None and int(declared_part) != expected_part_index:
+                tool._modern_fail(
+                    3,
+                    f'BOOK PART MISMATCH: response declares part_index {declared_part!r}, expected {expected_part_index!r}',
+                )
+
+
 def _extract_response_translations(
     tool,
     raw_response: Any,
@@ -2284,48 +2339,15 @@ def _extract_response_translations(
         extra_env = set(raw_response.keys()) - allowed_env_keys
         if extra_env:
             tool._modern_fail(3, f'INVALID RESPONSE: unexpected envelope key(s): {", ".join(sorted(extra_env))}')
-        declared_id = raw_response.get('task_id') or raw_response.get('task')
-        if declared_id is not None and str(declared_id) != expected_task_id:
-            tool._modern_fail(
-                3,
-                f'TASK MISMATCH: response declares task_id {declared_id!r}, expected {expected_task_id!r}',
-            )
-        if expected_dispatch_id is not None:
-            declared_dispatch = raw_response.get('dispatch_id')
-            declared_project = raw_response.get('project_id')
-            declared_sha = raw_response.get('source_xml_sha256')
-            if declared_id is None and declared_dispatch is None:
-                tool._modern_fail(
-                    3,
-                    'TASK MISMATCH: response must declare task_id and dispatch_id for newly issued tasks',
-                )
-            if declared_dispatch is not None and str(declared_dispatch) != expected_dispatch_id:
-                tool._modern_fail(
-                    3,
-                    f'TASK MISMATCH: response declares dispatch_id {declared_dispatch!r}, expected {expected_dispatch_id!r}',
-                )
-            if declared_dispatch is None:
-                tool._modern_fail(
-                    3,
-                    f'TASK MISMATCH: response missing required dispatch_id (expected {expected_dispatch_id!r})',
-                )
-            if declared_project is not None and expected_project_id and str(declared_project) != expected_project_id:
-                tool._modern_fail(
-                    3,
-                    f'PROJECT MISMATCH: response declares project_id {declared_project!r}, expected {expected_project_id!r}',
-                )
-            if declared_sha is not None and expected_source_sha and str(declared_sha) != expected_source_sha:
-                tool._modern_fail(
-                    3,
-                    f'SOURCE MISMATCH: response declares source_xml_sha256 {declared_sha!r}, expected {expected_source_sha!r}',
-                )
-            if expected_part_index is not None:
-                declared_part = raw_response.get('part_index')
-                if declared_part is not None and int(declared_part) != expected_part_index:
-                    tool._modern_fail(
-                        3,
-                        f'BOOK PART MISMATCH: response declares part_index {declared_part!r}, expected {expected_part_index!r}',
-                    )
+        _validate_envelope_binding(
+            tool,
+            raw_response,
+            expected_task_id,
+            expected_dispatch_id=expected_dispatch_id,
+            expected_project_id=expected_project_id,
+            expected_source_sha=expected_source_sha,
+            expected_part_index=expected_part_index,
+        )
         return raw_response['translations']
 
     # Non-envelope (flat) format: allowed ONLY for legacy tasks issued before P0.3 (dispatch_id is None)
@@ -2353,15 +2375,16 @@ def _summarize_warnings(warnings_list: list[str]) -> dict[str, int]:
 def cmd_submit_task(tool, args) -> None:
     work_dir = Path(args.work).resolve()
     raw_resp_arg = str(args.response)
+    stdin_text: str | None = None
+    canonical_answer_path: Path | None = None
+    response_path: Path | None = None
     if raw_resp_arg == '-':
-        # G04.14: read JSON response from stdin and save canonical copy in state/answers/<task_id>.json
-        stdin_text = sys.stdin.buffer.read().decode('utf-8-sig')
-        answers_dir = work_dir / 'state' / 'answers'
-        answers_dir.mkdir(parents=True, exist_ok=True)
-        response_path = (answers_dir / f'{args.task_id}.json').resolve()
-        tmp_ans = response_path.with_suffix('.json.tmp')
-        tmp_ans.write_text(stdin_text, encoding='utf-8')
-        tmp_ans.replace(response_path)
+        # G04.14 / CORE-05: keep stdin in memory and only publish state/answers/<task_id>.json once accepted.
+        try:
+            stdin_text = sys.stdin.buffer.read().decode('utf-8-sig')
+        except UnicodeDecodeError as ex:
+            tool._modern_fail(3, f'INVALID RESPONSE: {ex}')
+        canonical_answer_path = (work_dir / 'state' / 'answers' / f'{args.task_id}.json').resolve()
     else:
         response_path = Path(raw_resp_arg).resolve()
         out_dir = (work_dir / 'out').resolve()
@@ -2369,6 +2392,22 @@ def cmd_submit_task(tool, args) -> None:
             tool._modern_fail(2, f'ARGUMENT ERROR: --response must be stored outside {out_dir}')
         if not response_path.is_file():
             tool._modern_fail(2, f'ARGUMENT ERROR: response file not found: {response_path}')
+
+    def _publish_stdin_answer() -> None:
+        if stdin_text is None or canonical_answer_path is None:
+            return
+        canonical_answer_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_ans = canonical_answer_path.with_name(f'.{canonical_answer_path.name}.{uuid.uuid4().hex}.tmp')
+        try:
+            tmp_ans.write_text(stdin_text, encoding='utf-8')
+            tmp_ans.replace(canonical_answer_path)
+        except Exception:
+            try:
+                if tmp_ans.exists():
+                    tmp_ans.unlink()
+            except OSError:
+                pass
+            raise
 
     manifest, registry, esps = _load_project_context(tool, work_dir)
     state = ProjectState(work_dir)
@@ -2381,7 +2420,9 @@ def cmd_submit_task(tool, args) -> None:
         tool._modern_fail(6, f'INCOMPATIBLE WORK: task {args.task_id!r} belongs to a different source fingerprint')
 
     try:
-        raw_obj = loads_strict_json(response_path.read_text(encoding='utf-8-sig'), str(response_path))
+        raw_text = stdin_text if stdin_text is not None else response_path.read_text(encoding='utf-8-sig')
+        raw_source = '<stdin>' if stdin_text is not None else str(response_path)
+        raw_obj = loads_strict_json(raw_text, raw_source)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as ex:
         tool._modern_fail(3, f'INVALID RESPONSE: {ex}')
     def _emit_submit_result(res: dict[str, Any]) -> None:
@@ -2407,34 +2448,131 @@ def cmd_submit_task(tool, args) -> None:
         )
         print(out)
 
-    # P0.1d: Allow agent to explicitly request human review for unsplitable / whole-text-dependent books
+    km_for_check: dict[str, dict[str, Any]] = json.loads(task['key_map_json'])
+    first_km = next(iter(km_for_check.values()), {}) if isinstance(km_for_check, dict) else {}
+    expected_part_idx = (
+        int(first_km['book_part']['part_idx'])
+        if isinstance(first_km, dict) and isinstance(first_km.get('book_part'), dict)
+        else None
+    )
+    expected_project_id = state.get_meta().get('project_id', manifest['source_xml_sha256'][:16])
+
+    # P0.1d / CORE-01: Allow agent to explicitly request human review for unsplitable / whole-text-dependent books
     if isinstance(raw_obj, dict) and raw_obj.get('request_review') is True:
+        _validate_envelope_binding(
+            tool,
+            raw_obj,
+            args.task_id,
+            expected_dispatch_id=task.get('dispatch_id'),
+            expected_project_id=expected_project_id,
+            expected_source_sha=manifest['source_xml_sha256'],
+            expected_part_index=expected_part_idx,
+        )
+        worker_arg = getattr(args, 'worker', None)
+        expected_worker_id = (
+            str(worker_arg).strip()
+            if worker_arg is not None and str(worker_arg).strip()
+            else (task.get('worker_id') or 'default')
+        )
+        expected_dispatch_id = task.get('dispatch_id')
+        if task['status'] != 'open':
+            tool._modern_fail(
+                3,
+                f"STALE RESPONSE: task {args.task_id!r} has status {task['status']!r}; request a fresh task via next-task.",
+            )
         reason = str(raw_obj.get('reason') or 'agent_requested_review').strip()[:200]
-        km_rev: dict[str, dict[str, Any]] = json.loads(task['key_map_json'])
-        rev_indices: list[int] = []
-        for meta in km_rev.values():
-            r_idx = int(meta['idx'])
-            if r_idx not in rev_indices:
-                rev_indices.append(r_idx)
-                state.mark_record_review(
-                    idx=r_idx,
-                    chunk=meta['chunk'],
-                    output_rel=meta['output_rel'],
-                    orig_sha256=meta['orig_sha256'],
-                    reason=reason,
-                )
-                state.clear_book_parts(r_idx)
-                _append_review_jsonl(work_dir, r_idx, esps[r_idx], meta['chunk'], reason)
         rev_sha = hashlib.sha256(
             json.dumps({'request_review': True, 'reason': reason}, ensure_ascii=False, sort_keys=True).encode('utf-8')
         ).hexdigest()
-        state.record_task_submission(
-            task_id=args.task_id,
-            accepted={},
-            rejected={},
-            close_task=True,
-            response_sha256=rev_sha,
-        )
+        rev_indices: list[int] = []
+        journal_entries: list[tuple[int, str]] = []
+        for meta in km_for_check.values():
+            r_idx = int(meta['idx'])
+            if not (0 <= r_idx < len(esps)):
+                tool._modern_fail(6, f'INCOMPATIBLE WORK: out-of-range record index {r_idx}')
+            orig_now = esps[r_idx].findtext('ORIGINAL') or ''
+            if _sha256_text(orig_now) != meta['orig_sha256']:
+                tool._modern_fail(6, f'INCOMPATIBLE WORK: source text changed for index {r_idx}')
+            if r_idx not in rev_indices:
+                rev_indices.append(r_idx)
+                journal_entries.append((r_idx, meta['chunk']))
+
+        now_iso = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        now_ts = time.time()
+        conn = state._connect()
+        try:
+            conn.execute('BEGIN IMMEDIATE')
+            task_row = conn.execute(
+                'SELECT status, response_sha256, worker_id, dispatch_id, lease_until FROM tasks WHERE task_id = ?',
+                (args.task_id,),
+            ).fetchone()
+            if task_row is None:
+                raise LeaseConflictError(f'Unknown task_id {args.task_id!r}')
+            t_status = str(task_row['status'] or '')
+            if t_status == 'expired':
+                raise LeaseConflictError(f'Lease expired for task {args.task_id!r}')
+            if t_status != 'open':
+                raise LeaseConflictError(
+                    f'Task {args.task_id!r} has status {t_status!r}; request a fresh task via next-task.'
+                )
+            if task_row['lease_until'] is not None and float(task_row['lease_until']) < now_ts:
+                raise LeaseConflictError(f'Lease expired for task {args.task_id!r}')
+            if (task_row['worker_id'] or 'default') != expected_worker_id:
+                raise LeaseConflictError(
+                    f'Owner mismatch for task {args.task_id!r}: expected {task_row["worker_id"]!r}, got {expected_worker_id!r}'
+                )
+            if (
+                expected_dispatch_id is not None
+                and task_row['dispatch_id'] is not None
+                and task_row['dispatch_id'] != expected_dispatch_id
+            ):
+                raise LeaseConflictError(
+                    f'Dispatch mismatch for task {args.task_id!r}: expected {task_row["dispatch_id"]!r}, got {expected_dispatch_id!r}'
+                )
+            seen_rev: set[int] = set()
+            for meta in km_for_check.values():
+                r_idx = int(meta['idx'])
+                if r_idx in seen_rev:
+                    continue
+                seen_rev.add(r_idx)
+                conn.execute(
+                    '''
+                    INSERT INTO records (
+                        idx, chunk, output_rel, status, translation, orig_sha256,
+                        attempts, last_error, warnings_json, updated_at
+                    ) VALUES (?, ?, ?, 'review', '', ?, 1, ?, '[]', ?)
+                    ON CONFLICT(idx) DO UPDATE SET
+                        status = CASE WHEN records.status = 'validated' THEN 'validated' ELSE 'review' END,
+                        last_error = CASE WHEN records.status = 'validated' THEN records.last_error ELSE excluded.last_error END,
+                        updated_at = excluded.updated_at
+                    ''',
+                    (r_idx, meta['chunk'], meta['output_rel'], meta['orig_sha256'], reason, now_iso),
+                )
+                conn.execute('DELETE FROM book_parts WHERE idx = ?', (r_idx,))
+            conn.execute(
+                "UPDATE tasks SET status = 'closed', response_sha256 = ?, closed_at = ? WHERE task_id = ?",
+                (rev_sha, now_iso, args.task_id),
+            )
+            from translator.glossary_live import release_dispatch_terms
+            release_dispatch_terms(
+                conn,
+                task_id=args.task_id,
+                dispatch_id=expected_dispatch_id or '',
+            )
+            conn.commit()
+        except LeaseConflictError as ex:
+            conn.rollback()
+            tool._modern_fail(3, f'STALE RESPONSE: {ex}')
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+        _publish_stdin_answer()
+        for r_idx, chunk_name in journal_entries:
+            _append_review_jsonl(work_dir, r_idx, esps[r_idx], chunk_name, reason)
+
         snapshot = build_progress_snapshot(tool, work_dir, loaded=loaded)
         _emit_submit_result({
             'schema_version': 1,
@@ -2449,14 +2587,6 @@ def cmd_submit_task(tool, args) -> None:
         })
         return
 
-    km_for_check: dict[str, dict[str, Any]] = json.loads(task['key_map_json'])
-    first_km = next(iter(km_for_check.values()), {}) if isinstance(km_for_check, dict) else {}
-    expected_part_idx = (
-        int(first_km['book_part']['part_idx'])
-        if isinstance(first_km, dict) and isinstance(first_km.get('book_part'), dict)
-        else None
-    )
-    expected_project_id = state.get_meta().get('project_id', manifest['source_xml_sha256'][:16])
     raw_response = _extract_response_translations(
         tool,
         raw_obj,
@@ -2853,6 +2983,7 @@ def cmd_submit_task(tool, args) -> None:
         _emit_submit_result(res_closed)
         return
 
+    _publish_stdin_answer()
     published, conflict = _ensure_derived_outputs(tool, work_dir, manifest, registry, esps, state, output_rel)
 
     snapshot = build_progress_snapshot(tool, work_dir, loaded=loaded)
