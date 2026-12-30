@@ -6,15 +6,21 @@
 
 ## Установка
 
-Перед тем как писать промпты на перевод, сделайте два шага один раз:
+Перед тем как писать промпты на перевод, сделайте три шага один раз:
 
-1. **Склонируйте репозиторий** (нужен Python 3.10+):
+1. **Поставьте Python 3.10+**, если его ещё нет (Windows — в одну команду через встроенный `winget`, затем перезапустите терминал; при ручной установке с python.org отметьте **«Add python.exe to PATH»**):
+
+   ```powershell
+   winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
+   ```
+
+2. **Склонируйте репозиторий**:
 
    ```powershell
    git clone https://github.com/VadimGlinskiy/bethesda-mod-translate.git
    ```
 
-2. **Установите навык в папку навыков вашего агента** — скопируйте `SKILL.md` и папку `references/` в `~/.agents/skills/bethesda-mod-translate/` (или просто попросите агента: *«Установи навык из папки `<путь_к_репо>\bethesda-mod-translate`»*).
+3. **Установите навык в папку навыков вашего агента** — скопируйте `SKILL.md` и папку `references/` в `~/.agents/skills/bethesda-mod-translate/` (или просто попросите агента: *«Установи навык из папки `<путь_к_репо>\bethesda-mod-translate`»*).
 
 Локальный MCP-сервер (обязательный транспорт для агента) **настраивать вручную не нужно** — при первом запуске агент сам пропишет его в конфиг клиента (Codex, OpenCode, Antigravity и др.) по [docs/MCP_SETUP.md](docs/MCP_SETUP.md) и попросит один раз перезапустить клиент.
 
