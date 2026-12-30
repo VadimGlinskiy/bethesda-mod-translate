@@ -968,8 +968,10 @@ def cmd_prepare(args):
         (out_dir / '_tm_auto.json').write_text(json.dumps(tm_auto, ensure_ascii=False, indent=2), encoding='utf-8')
         (work_dir / 'dups.json').write_text(json.dumps(dups_map, ensure_ascii=False, indent=2), encoding='utf-8')
         (work_dir / 'status_issues.json').write_text(json.dumps(status_issues, ensure_ascii=False, indent=2), encoding='utf-8')
-        plan['bdd_auto'] = {k: v for k, v in plan['bdd_auto'].items() if k in bdd_auto}
-        plan['tm_auto'] = {k: v for k, v in plan['tm_auto'].items() if k in tm_auto}
+        plan['bdd_auto'] = {k: v for k, v in plan['bdd_auto'].items() if str(k) in bdd_auto}
+        plan['tm_auto'] = {k: v for k, v in plan['tm_auto'].items() if str(k) in tm_auto}
+        manifest['bdd_auto'] = len(bdd_auto)
+        manifest['tm_auto'] = len(tm_auto)
         plan['uncovered_fields'] = [f for f in plan['uncovered_fields'] if _kind_for_esp(esps[int(f['idx'])]) in only_kinds]
         tp = manifest['translation_plan']
         tp['required_indices'] = sorted(
