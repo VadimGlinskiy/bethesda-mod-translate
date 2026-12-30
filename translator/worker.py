@@ -323,16 +323,7 @@ class WorkerServer:
         xml_path = str(params.get("xml_path") or "").strip()
         if not raw_game or not xml_path:
             raise WorkerError("bad_request", "game and xml_path are required")
-        args = ["estimate", xml_path]
-        only = params.get("only")
-        if isinstance(only, list) and only:
-            for item in only:
-                val = str(item).strip()
-                if val:
-                    args.extend(["--only", val])
-        elif isinstance(only, str) and only.strip():
-            args.extend(["--only", only.strip()])
-        return self._invoke_cli_for_game(raw_game, args)
+        return self._invoke_cli_for_game(raw_game, ["estimate", xml_path])
 
     def _update_preview(self, params: dict[str, Any]) -> dict[str, Any]:
         raw_game = str(params.get("game") or (self.service.active.game if self.service.active else "")).strip()
@@ -344,7 +335,17 @@ class WorkerServer:
 
     def _verify_output(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()
-        args = ["verify-output", "--work", str(sess.work_dir)]
+        xml_path = str(params.get("xml_path") or "").strip()
+        if not xml_path:
+            mf = sess.work_dir / "manifest.json"
+            if mf.is_file():
+                try:
+                    xml_path = str(json.loads(mf.read_text(encoding="utf-8")).get("mod_xml") or "").strip()
+                except (OSError, ValueError):
+                    xml_path = ""
+        if not xml_path:
+            raise WorkerError("bad_request", "xml_path is required (not found in manifest.json)")
+        args = ["verify-output", xml_path, "--work", str(sess.work_dir)]
         if params.get("output_path"):
             args.extend(["--output", str(params["output_path"])])
         return self._invoke_cli(args)

@@ -114,7 +114,6 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "game": {"type": "string"},
                 "xml_path": {"type": "string"},
-                "only": {"type": "array", "items": {"type": "string"}},
             },
         },
     },
@@ -165,7 +164,10 @@ TOOLS: list[dict[str, Any]] = [
         "description": "Verify out/*.json chunks and optional final output XML for the active project.",
         "inputSchema": {
             "type": "object",
-            "properties": {"output_path": {"type": "string"}},
+            "properties": {
+                "xml_path": {"type": "string"},
+                "output_path": {"type": "string"},
+            },
         },
     },
     {
