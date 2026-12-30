@@ -79,12 +79,13 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "bmt_glossary_lookup",
-        "description": "Pointwise read-only glossary lookup (bounded, never dumps full glossary).",
+        "description": "Pointwise read-only lookup in project glossary and/or official game BDD (source: glossary|bdd|all).",
         "inputSchema": {
             "type": "object",
             "required": ["query"],
             "properties": {
                 "query": {"type": "string"},
+                "source": {"type": "string", "enum": ["glossary", "bdd", "all"]},
                 "limit": {"type": "integer"},
             },
         },

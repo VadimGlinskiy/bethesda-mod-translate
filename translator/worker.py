@@ -346,32 +346,73 @@ class WorkerServer:
         return None
 
     def _glossary_lookup(self, params: dict[str, Any]) -> dict[str, Any]:
-        """Pointwise read-only glossary lookup without loading full GLOSSARY.md (WM-08.04)."""
+        """Pointwise read-only glossary and/or BDD lookup without spawning CLI (WM-08.04)."""
         sess = self._require_project()
-        query = str(params.get("query") or "").strip().lower()
+        query = str(params.get("query") or "").strip()
+        query_l = query.lower()
         raw_limit = params.get("limit")
         try:
             limit = max(1, min(50, int(10 if raw_limit is None else raw_limit)))
         except (TypeError, ValueError) as exc:
             raise WorkerError("bad_request", f"invalid limit: {raw_limit}") from exc
-        if not query:
+        if not query_l:
             raise WorkerError("bad_request", "query is required")
-        dec_path = sess.work_dir / "state" / "glossary_decisions.json"
-        if not dec_path.is_file():
-            return {"query": query, "matches": [], "total": 0}
-        try:
-            raw = json.loads(dec_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            raise WorkerError("internal_error", f"cannot read glossary_decisions.json: {exc}") from exc
-        entries = raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])
-        matches = []
-        for item in entries:
-            blob = json.dumps(item, ensure_ascii=False).lower()
-            if query in blob:
-                matches.append(item)
-                if len(matches) >= limit:
-                    break
-        return {"query": query, "matches": matches, "total": len(matches), "truncated": len(matches) >= limit}
+        source = str(params.get("source") or "glossary").strip().lower()
+        if source not in ("glossary", "bdd", "all"):
+            raise WorkerError("bad_request", f"invalid source '{source}'; expected glossary, bdd, or all")
+
+        matches: list[dict[str, Any]] = []
+        if source in ("glossary", "all"):
+            dec_path = sess.work_dir / "state" / "glossary_decisions.json"
+            if dec_path.is_file():
+                try:
+                    raw = json.loads(dec_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError) as exc:
+                    raise WorkerError("internal_error", f"cannot read glossary_decisions.json: {exc}") from exc
+                entries = raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])
+                for item in entries:
+                    blob = json.dumps(item, ensure_ascii=False).lower()
+                    if query_l in blob:
+                        matches.append(item)
+                        if len(matches) >= limit:
+                            break
+
+        bdd_matches: list[dict[str, str]] = []
+        if source in ("bdd", "all") and sess.profile is not None and sess.profile.bdd_path:
+            bdd_file = Path(sess.profile.bdd_path)
+            if bdd_file.is_file():
+                import sqlite3
+                uri = bdd_file.resolve().as_uri() + "?mode=ro"
+                try:
+                    conn = sqlite3.connect(uri, uri=True, timeout=2.0)
+                    try:
+                        like = f"%{query_l}%"
+                        rows = conn.execute(
+                            "SELECT grup, champ, orig, trad FROM bdd WHERE orig_lower LIKE ? LIMIT ?",
+                            (like, limit),
+                        ).fetchall()
+                        bdd_matches = [
+                            {"grup": str(r[0] or ""), "champ": str(r[1] or ""), "orig": str(r[2] or ""), "trad": str(r[3] or "")}
+                            for r in rows
+                        ]
+                    finally:
+                        conn.close()
+                except sqlite3.Error as exc:
+                    raise WorkerError("internal_error", f"cannot query bdd.sqlite: {exc}") from exc
+
+        if source == "bdd":
+            return {"query": query_l, "source": source, "matches": bdd_matches, "total": len(bdd_matches), "truncated": len(bdd_matches) >= limit}
+        if source == "all":
+            return {
+                "query": query_l,
+                "source": source,
+                "matches": matches,
+                "total": len(matches),
+                "bdd_matches": bdd_matches,
+                "bdd_total": len(bdd_matches),
+                "truncated": len(matches) >= limit or len(bdd_matches) >= limit,
+            }
+        return {"query": query_l, "matches": matches, "total": len(matches), "truncated": len(matches) >= limit}
 
     def _task_submit(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()

@@ -31,7 +31,7 @@ python $BT --game <game> --info
 1. Для **нового** проекта (только если существующая `work/` не найдена) подготовь `work` через CLI: `python $BT --game <game> start "<mod.xml>" --work "<work>"`.
 2. Для **просмотра** открывай проект с `read_only=true` (`bmt_task_next` в этом режиме заблокирован и не расходует задачи).
 3. Для **перевода** открой проект через `bmt_project_open(work_dir=..., xml_path=..., game="<game>", read_only=false)` и получи задание через `bmt_task_next`.
-4. Сверяй термины через `bmt_glossary_lookup`. В `bmt_task_submit` передавай `response` прямо в запросе, указывай `op_id` и `next=true`. Если ответ уже содержит следующее задание, работай с ним.
+4. Сверяй термины через `bmt_glossary_lookup(query=..., source="all")` (или `source="bdd"` для официальной базы игры без вызова CLI). В `bmt_task_submit` передавай `response` прямо в запросе, указывай `op_id` и `next=true`. Если ответ уже содержит следующее задание, работай с ним.
 5. Когда очередь завершена, вызови `bmt_finalize` (указав `xml_path` и `output_path`) и проверь итоговый XML по инструкции ниже.
 
 Без MCP используй CLI. При обрыве связи перед сменой MCP на CLI или обратно проверь `bmt_operation_status(op_id)` или `progress`. Не повторяй `prepare` и не запрашивай второе задание взамен потерянного ответа.
