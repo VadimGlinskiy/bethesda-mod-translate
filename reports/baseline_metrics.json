@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-30",
+  "repo": "D:\\Projects\\skills\\bethesda-mod-translate",
+  "core_version": "2.0.0",
+  "os": "Windows 11 (10.0.26100)",
+  "python_host": "3.15.2",
+  "profile": "fallout4",
+  "fixture": "synthetic_5_records_plus_londonworldspace_present",
+  "london_worldspace_mb": 40.81,
+  "live_llm_calls": 0,
+  "sources": ["docs/WM01_BASELINE.md", "docs/WM12_REPORT.md"],
+  "modes": {
+    "cli_python_source": {
+      "process_spawns": 8,
+      "total_ms": 6679.5,
+      "steps_ms": {
+        "list_games": 69.0,
+        "info": 66.6,
+        "start": 1512.2,
+        "progress": 220.1,
+        "next_task": 2110.9,
+        "submit_task_next": 2139.4,
+        "finalize_dry_run": 247.5,
+        "finalize": 313.8
+      }
+    },
+    "cli_portable_exe": {
+      "process_spawns": 8,
+      "total_ms": 6944.6,
+      "steps_ms": {
+        "list_games": 145.7,
+        "info": 108.1,
+        "start": 1690.9,
+        "progress": 211.0,
+        "next_task": 1936.2,
+        "submit_task_next": 2302.0,
+        "finalize_dry_run": 242.1,
+        "finalize": 308.6
+      }
+    },
+    "worker_stdio_exe": {
+      "process_spawns": 1,
+      "calls": 16,
+      "cold_handshake_ms": 106.0,
+      "warm_15_calls_ms": 9.2,
+      "avg_warm_call_ms": 0.61,
+      "total_ms": 134.9,
+      "cache_hits": 9,
+      "cache_misses": 1
+    },
+    "mcp_stdio_exe": {
+      "process_spawns": 1,
+      "calls": 16,
+      "cold_handshake_ms": 104.0,
+      "warm_15_calls_ms": 8.8,
+      "avg_warm_call_ms": 0.59,
+      "total_ms": 132.0,
+      "tools_schema_bytes": 2713
+    }
+  }
+}
