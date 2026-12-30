@@ -27,7 +27,7 @@ class UnifiedCliTests(unittest.TestCase):
             {"skyrim", "fallout4", "fallout3", "vegas", "oblivion", "morrowind"},
         )
         for gid, meta in games.items():
-            self.assertTrue(meta["tool_exists"], f"missing eet_tool.py for {gid}")
+            self.assertEqual(meta["engine_mode"], "unified-in-process", f"unexpected mode for {gid}")
             self.assertTrue(meta["bdd_exists"], f"missing bdd.sqlite for {gid}")
 
     def test_all_references_and_aliases_resolve(self) -> None:

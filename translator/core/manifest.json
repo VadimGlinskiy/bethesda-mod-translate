@@ -1,0 +1,30 @@
+{
+  "core_version": "2.0.0",
+  "module_count": 24,
+  "checksums": {
+    "translator/glossary_auto_resolve.py": "0ec2d02e999f1c462218a88885e86ce5edea7a8ec0e3762820d7d80820b7de6d",
+    "translator/glossary_review_batch.py": "42ee8b45282504ffdaef5097799f4f74224ad21d5ba01ce62d5d7f324fb9a8e0",
+    "translator/glossary_history.py": "09b87ac27b3a2422fce5c342bde9550b61718a931a974b26ee23a163a85af65a",
+    "translator/glossary_classifier.py": "1a4fc835d3bc8137f30e310ae7be063cf2fa1cbc4233dadaaa2a251b2a46f3b7",
+    "translator/glossary_store.py": "74d55a677468c0cbe8c3b35a1e540bae349b5a7d9baa5720e2eccb1e5425aa3c",
+    "translator/glossary_view.py": "d61d3ba4bbadf72e5ec6e6f0e688ec9ae0fb270a9493e4e894789d24f19ff586",
+    "translator/core/__init__.py": "24dcf1cb49cfe78fdf6eae37cafb195b30159b2d2412821ccec8c1b4eba11473",
+    "translator/profile/__init__.py": "cb57b9ed57db73eb3849407ab2adc53f39a75708cdf8e2fc43c15e53232c16ef",
+    "translator/migrations/__init__.py": "d3ebd1ca0de9808f426ccfd03639b8eefb05c259e4562e65b2ecb45531f76f5b",
+    "translator/migrations/runner.py": "a3e9226535855b2ed8358f8aec2de55d72030f630af2cf051e43429876cf0e3f",
+    "translator/migrations/v001_initial.py": "916ba5f788c5aa627ca9f38bc314f9d06245e81fef644764db3e5e749964aabf",
+    "translator/migrations/v002_glossary_storage.py": "ca720764ef94018515aa0025cd34557e690c04ec0957d5480f44b84d5eaf6391",
+    "translator/migrations/v003_glossary_evidence.py": "91f886276bffe37bb01ddbb568df00f43f248546fa55b55eb3cfcb8731baa0a2",
+    "translator/migrations/v004_glossary_decisions.py": "a33b31cb716240ec28c8d14c332d1b6c1c5ccb76aeb257c3d9b8a77f828c178f",
+    "translator/cli_protocol.py": "0fe623cd71e28ea8843a3d136b099af9d07f20304830ad9ebe72090fafb299cf",
+    "translator/domain_model.py": "16354a6002a8f63222f66a177e059c1f72c9435e98376a934e64c7588641fedc",
+    "translator/project_reliability.py": "19a7f29eceae20d6e43e9aa2e5f4bd441daa73c4317101a078e253d23098a84d",
+    "translator/project_state_machine.py": "229152d27a2deb6494a8eafa72b7b35c6aa91d48faf263c3a9edd838aa145721",
+    "translator/exact_reuse.py": "07c5709881b8743f7b0ad29ac92ade704ce9409e3a97d0289078e945d783a44e",
+    "translator/workflow_metrics.py": "ed26be2895d1326a37e3b8a2689534333485bcf1f253ed23eb19cd32cfe52207",
+    "translator/work_maintenance.py": "f816ef5c5616f0ddb8f854b65053d2f725a738f9891e87f2e8f4d06e4d375923",
+    "translator/workspace_layout.py": "1378d5d37278094dc303896683c211e769457f9c24df192e01ac51d07d855312",
+    "translator/cost.py": "0acab35727f772395e4a6cbfb9b19a87e1626f35089c47e6edb210ecd5266e4c",
+    "translator/providers.py": "e445f60fb704e8c5048087ee427b811ee162beebf08260c0fff355edb73fe685"
+  }
+}
