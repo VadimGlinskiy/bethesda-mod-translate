@@ -28,11 +28,11 @@ python $BT --game <game> --info
 Если в сессии доступны [инструменты MCP](docs/MCP_SETUP.md) `bmt_*`, работай через них. Наличие EXE само по себе не означает, что MCP подключён.
 
 0. **Сначала найди существующую рабочую папку `work/`** (не создавай дубль рядом с XML и не теряй глоссарий!): вызови `bmt_engine_info` и проверь поле `default_work_dir` (обычно `<repo>\work\<имя_мода>*`), а также каталог рядом с XML на наличие `manifest.json` и `state\project.sqlite`. Если найдена существующая папка — проверяй её через `bmt_project_inspect(work_dir=..., xml_path=..., game="<game>")` и открывай её же.
-1. Для **нового** проекта (только если существующая `work/` не найдена) подготовь `work` через CLI: `python $BT --game <game> start "<mod.xml>" --work "<work>"`.
+1. Для **нового** проекта (только если существующая `work/` не найдена) запусти `bmt_project_start(game="<game>", work_dir=..., xml_path=..., only=[...])` (или CLI `python $BT --game <game> start "<mod.xml>" --work "<work>"`). Для оценки объёма до старта есть `bmt_estimate`, для diff новой версии мода — `bmt_update_preview`.
 2. Для **просмотра** открывай проект с `read_only=true` (`bmt_task_next` в этом режиме заблокирован и не расходует задачи).
 3. Для **перевода** открой проект через `bmt_project_open(work_dir=..., xml_path=..., game="<game>", read_only=false)` и получи задание через `bmt_task_next`.
-4. Сверяй термины через `bmt_glossary_lookup(query=..., source="all")` (или `source="bdd"` для официальной базы игры без вызова CLI). В `bmt_task_submit` передавай `response` прямо в запросе, указывай `op_id` и `next=true`. Если ответ уже содержит следующее задание, работай с ним.
-5. Когда очередь завершена, вызови `bmt_finalize` (указав `xml_path` и `output_path`) и проверь итоговый XML по инструкции ниже.
+4. Сверяй термины через `bmt_glossary_lookup(query=..., source="all")` (или пакетом `queries=[...]` до 20 фраз за вызов, `source="bdd"` для официальной базы игры без CLI). Спорные термины решай через `bmt_glossary_review`, блокирующие `review`-записи — через `bmt_review_items`. В `bmt_task_submit` передавай `response` прямо в запросе, указывай `op_id` и `next=true`. Если ответ уже содержит следующее задание, работай с ним.
+5. Когда очередь завершена, вызови `bmt_finalize` (указав `xml_path` и `output_path`), затем `bmt_verify_output` и проверь итоговый XML по инструкции ниже.
 
 Без MCP используй CLI. При обрыве связи перед сменой MCP на CLI или обратно проверь `bmt_operation_status(op_id)` или `progress`. Не повторяй `prepare` и не запрашивай второе задание взамен потерянного ответа.
 

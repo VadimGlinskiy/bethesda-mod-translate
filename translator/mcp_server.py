@@ -79,15 +79,93 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "bmt_glossary_lookup",
-        "description": "Pointwise read-only lookup in project glossary and/or official game BDD (source: glossary|bdd|all).",
+        "description": "Pointwise or batched read-only lookup in project glossary and/or official game BDD (source: glossary|bdd|all).",
         "inputSchema": {
             "type": "object",
-            "required": ["query"],
             "properties": {
                 "query": {"type": "string"},
+                "queries": {"type": "array", "items": {"type": "string"}},
                 "source": {"type": "string", "enum": ["glossary", "bdd", "all"]},
                 "limit": {"type": "integer"},
             },
+        },
+    },
+    {
+        "name": "bmt_project_start",
+        "description": "Prepare/start a project (supports optional --only filter) and open it for translation.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "work_dir"],
+            "properties": {
+                "game": {"type": "string"},
+                "work_dir": {"type": "string"},
+                "xml_path": {"type": "string"},
+                "only": {"type": "array", "items": {"type": "string"}},
+                "read_only": {"type": "boolean"},
+            },
+        },
+    },
+    {
+        "name": "bmt_estimate",
+        "description": "Read-only volume estimate for a mod XML without starting a project.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "xml_path"],
+            "properties": {
+                "game": {"type": "string"},
+                "xml_path": {"type": "string"},
+                "only": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "name": "bmt_update_preview",
+        "description": "Read-only diff preview of a new mod XML against a previous work directory.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "xml_path", "previous_work"],
+            "properties": {
+                "game": {"type": "string"},
+                "xml_path": {"type": "string"},
+                "previous_work": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "bmt_review_items",
+        "description": "Export pending review items or import inline/file review decisions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["export", "import"]},
+                "file_path": {"type": "string"},
+                "items": {"type": "array", "items": {"type": "object"}},
+            },
+        },
+    },
+    {
+        "name": "bmt_glossary_review",
+        "description": "Inspect or approve/resolve glossary conflicts or component decisions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["term", "component"]},
+                "action": {"type": "string"},
+                "issue_id": {"type": "string"},
+                "component_id": {"type": "string"},
+                "translation": {"type": "string"},
+                "forms": {"type": "array", "items": {"type": "string"}},
+                "author": {"type": "string"},
+                "reason": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "bmt_verify_output",
+        "description": "Verify out/*.json chunks and optional final output XML for the active project.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"output_path": {"type": "string"}},
         },
     },
     {
@@ -134,10 +212,16 @@ _TOOL_TO_METHOD: dict[str, str] = {
     "bmt_engine_info": "engine.info",
     "bmt_project_inspect": "project.inspect",
     "bmt_project_open": "project.open",
+    "bmt_project_start": "project.start",
     "bmt_project_close": "project.close",
     "bmt_progress": "progress",
     "bmt_doctor": "doctor",
+    "bmt_estimate": "estimate",
+    "bmt_update_preview": "update.preview",
     "bmt_glossary_lookup": "glossary.lookup",
+    "bmt_glossary_review": "glossary.review",
+    "bmt_review_items": "review.items",
+    "bmt_verify_output": "verify.output",
     "bmt_task_next": "task.next",
     "bmt_task_submit": "task.submit",
     "bmt_operation_status": "operation.status",
@@ -177,7 +261,7 @@ class McpStdioServer:
     def _check_paths_allowed(self, args: dict[str, Any]) -> str | None:
         if not self.allowed_roots:
             return None
-        for key in ("work_dir", "xml_path", "response_path", "output_path"):
+        for key in ("work_dir", "xml_path", "response_path", "output_path", "previous_work", "file_path"):
             raw = args.get(key)
             if not raw:
                 continue

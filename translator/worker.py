@@ -27,10 +27,16 @@ CAPABILITIES = (
     "health",
     "project.inspect",
     "project.open",
+    "project.start",
     "project.close",
     "progress",
     "doctor",
+    "estimate",
+    "update.preview",
     "glossary.lookup",
+    "glossary.review",
+    "review.items",
+    "verify.output",
     "repair.stale_temp",
     "task.next",
     "task.submit",
@@ -76,10 +82,16 @@ class WorkerServer:
             "health": self._health,
             "project.inspect": self._project_inspect,
             "project.open": self._project_open,
+            "project.start": self._project_start,
             "project.close": self._project_close,
             "progress": self._progress,
             "doctor": self._doctor,
+            "estimate": self._estimate,
+            "update.preview": self._update_preview,
             "glossary.lookup": self._glossary_lookup,
+            "glossary.review": self._glossary_review,
+            "review.items": self._review_items,
+            "verify.output": self._verify_output,
             "repair.stale_temp": self._repair_stale_temp,
             "task.next": self._task_next,
             "task.submit": self._task_submit,
@@ -246,15 +258,11 @@ class WorkerServer:
         if exp_pid and sess.project_id and exp_pid != sess.project_id:
             raise WorkerError("conflict", f"project_id mismatch: expected={exp_pid} active={sess.project_id}")
 
-    def _invoke_cli(self, sub_args: list[str]) -> dict[str, Any]:
-        sess = self._require_project()
-        if not sess.game:
-            raise WorkerError("bad_request", "GAME_PROFILE_MISSING: active session has no resolved game profile")
+    def _invoke_cli_for_game(self, target_profile: Any, sub_args: list[str]) -> dict[str, Any]:
         import io
         from contextlib import redirect_stdout
         from translator import eet_tool_impl
 
-        target_profile = sess.profile if sess.profile is not None else sess.game
         buf = io.StringIO()
         old_argv = sys.argv
         with scoped_game_profile(target_profile, profiles=self.profiles or None) as prof:
@@ -272,6 +280,125 @@ class WorkerServer:
         except ValueError:
             parsed = {"raw": raw}
         return {"returncode": rc, "data": parsed}
+
+    def _invoke_cli(self, sub_args: list[str]) -> dict[str, Any]:
+        sess = self._require_project()
+        if not sess.game:
+            raise WorkerError("bad_request", "GAME_PROFILE_MISSING: active session has no resolved game profile")
+        target_profile = sess.profile if sess.profile is not None else sess.game
+        return self._invoke_cli_for_game(target_profile, sub_args)
+
+    def _project_start(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Prepare/start a new or existing project via CLI start and open it rw."""
+        raw_game = str(params.get("game") or "").strip()
+        if not raw_game:
+            raise WorkerError("bad_request", "game is required")
+        wd = str(params.get("work_dir") or "").strip()
+        xml_path = str(params.get("xml_path") or "").strip()
+        if not wd:
+            raise WorkerError("bad_request", "work_dir is required")
+        args = ["start"]
+        if xml_path:
+            args.append(xml_path)
+        args.extend(["--work", wd])
+        only = params.get("only")
+        if isinstance(only, list) and only:
+            for item in only:
+                val = str(item).strip()
+                if val:
+                    args.extend(["--only", val])
+        elif isinstance(only, str) and only.strip():
+            args.extend(["--only", only.strip()])
+        res = self._invoke_cli_for_game(raw_game, args)
+        if res["returncode"] != 0:
+            return res
+        sess = self.service.open_project(wd, xml_path=xml_path or None, game=raw_game, read_only=bool(params.get("read_only", False)))
+        self.cache.clear()
+        self.cancel_event.clear()
+        self.pause_event.clear()
+        return {**res, "session": sess.to_dict()}
+
+    def _estimate(self, params: dict[str, Any]) -> dict[str, Any]:
+        raw_game = str(params.get("game") or (self.service.active.game if self.service.active else "")).strip()
+        xml_path = str(params.get("xml_path") or "").strip()
+        if not raw_game or not xml_path:
+            raise WorkerError("bad_request", "game and xml_path are required")
+        args = ["estimate", xml_path]
+        only = params.get("only")
+        if isinstance(only, list) and only:
+            for item in only:
+                val = str(item).strip()
+                if val:
+                    args.extend(["--only", val])
+        elif isinstance(only, str) and only.strip():
+            args.extend(["--only", only.strip()])
+        return self._invoke_cli_for_game(raw_game, args)
+
+    def _update_preview(self, params: dict[str, Any]) -> dict[str, Any]:
+        raw_game = str(params.get("game") or (self.service.active.game if self.service.active else "")).strip()
+        xml_path = str(params.get("xml_path") or "").strip()
+        prev_work = str(params.get("previous_work") or "").strip()
+        if not raw_game or not xml_path or not prev_work:
+            raise WorkerError("bad_request", "game, xml_path, and previous_work are required")
+        return self._invoke_cli_for_game(raw_game, ["update-preview", xml_path, "--previous-work", prev_work])
+
+    def _verify_output(self, params: dict[str, Any]) -> dict[str, Any]:
+        sess = self._require_project()
+        args = ["verify-output", "--work", str(sess.work_dir)]
+        if params.get("output_path"):
+            args.extend(["--output", str(params["output_path"])])
+        return self._invoke_cli(args)
+
+    def _review_items(self, params: dict[str, Any]) -> dict[str, Any]:
+        sess = self._require_project()
+        action = str(params.get("action") or "export").strip().lower()
+        if action == "export":
+            out_file = str(params.get("file_path") or "").strip()
+            args = ["export-review", "--work", str(sess.work_dir)]
+            if out_file:
+                args.extend(["--output", out_file])
+            return self._invoke_cli(args)
+        if action == "import":
+            if sess.read_only:
+                raise WorkerError("conflict", "project is opened read_only")
+            fp = str(params.get("file_path") or "").strip()
+            items = params.get("items")
+            if not fp and isinstance(items, list) and items:
+                rev_dir = sess.work_dir / "state" / "reviews"
+                rev_dir.mkdir(parents=True, exist_ok=True)
+                tag = hashlib.sha256(json.dumps(items, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:12]
+                tmp_jsonl = rev_dir / f"_inline_review_{tag}.jsonl"
+                tmp_jsonl.write_text("\n".join(json.dumps(it, ensure_ascii=False) for it in items) + "\n", encoding="utf-8")
+                fp = str(tmp_jsonl)
+            if not fp:
+                raise WorkerError("bad_request", "file_path or items list is required for action='import'")
+            return self._invoke_cli(["import-review", "--work", str(sess.work_dir), "--input", fp])
+        raise WorkerError("bad_request", f"invalid action '{action}'; expected export or import")
+
+    def _glossary_review(self, params: dict[str, Any]) -> dict[str, Any]:
+        sess = self._require_project()
+        is_component = str(params.get("kind") or "term").strip().lower() == "component"
+        cmd = "glossary-component-review" if is_component else "glossary-review"
+        args = [cmd, "--work", str(sess.work_dir)]
+        action = str(params.get("action") or "").strip()
+        if action:
+            if sess.read_only:
+                raise WorkerError("conflict", "project is opened read_only")
+            if is_component and params.get("component_id"):
+                args.extend(["--component-id", str(params["component_id"])])
+            elif not is_component and params.get("issue_id"):
+                args.extend(["--issue-id", str(params["issue_id"])])
+            args.extend(["--action", action])
+            if params.get("translation"):
+                args.extend(["--translation", str(params["translation"])])
+            if params.get("author"):
+                args.extend(["--author", str(params["author"])])
+            if params.get("reason"):
+                args.extend(["--reason", str(params["reason"])])
+            forms = params.get("forms")
+            if is_component and isinstance(forms, list) and forms:
+                args.extend(["--forms", *[str(f) for f in forms]])
+        return self._invoke_cli(args)
 
     def _task_next(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()
@@ -345,21 +472,10 @@ class WorkerServer:
             }
         return None
 
-    def _glossary_lookup(self, params: dict[str, Any]) -> dict[str, Any]:
-        """Pointwise read-only glossary and/or BDD lookup without spawning CLI (WM-08.04)."""
-        sess = self._require_project()
-        query = str(params.get("query") or "").strip()
-        query_l = query.lower()
-        raw_limit = params.get("limit")
-        try:
-            limit = max(1, min(50, int(10 if raw_limit is None else raw_limit)))
-        except (TypeError, ValueError) as exc:
-            raise WorkerError("bad_request", f"invalid limit: {raw_limit}") from exc
+    def _lookup_one(self, sess: Any, query: str, source: str, limit: int) -> dict[str, Any]:
+        query_l = query.strip().lower()
         if not query_l:
             raise WorkerError("bad_request", "query is required")
-        source = str(params.get("source") or "glossary").strip().lower()
-        if source not in ("glossary", "bdd", "all"):
-            raise WorkerError("bad_request", f"invalid source '{source}'; expected glossary, bdd, or all")
 
         matches: list[dict[str, Any]] = []
         if source in ("glossary", "all"):
@@ -413,6 +529,31 @@ class WorkerServer:
                 "truncated": len(matches) >= limit or len(bdd_matches) >= limit,
             }
         return {"query": query_l, "matches": matches, "total": len(matches), "truncated": len(matches) >= limit}
+
+    def _glossary_lookup(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Pointwise or batched read-only glossary and/or BDD lookup without spawning CLI (WM-08.04)."""
+        sess = self._require_project()
+        raw_limit = params.get("limit")
+        try:
+            limit = max(1, min(50, int(10 if raw_limit is None else raw_limit)))
+        except (TypeError, ValueError) as exc:
+            raise WorkerError("bad_request", f"invalid limit: {raw_limit}") from exc
+        source = str(params.get("source") or "glossary").strip().lower()
+        if source not in ("glossary", "bdd", "all"):
+            raise WorkerError("bad_request", f"invalid source '{source}'; expected glossary, bdd, or all")
+
+        queries = params.get("queries")
+        if isinstance(queries, list):
+            cleaned = [str(q).strip() for q in queries if str(q).strip()]
+            if not cleaned:
+                raise WorkerError("bad_request", "queries list is empty")
+            if len(cleaned) > 20:
+                raise WorkerError("bad_request", "at most 20 queries per batch")
+            results = [self._lookup_one(sess, q, source, limit) for q in cleaned]
+            return {"source": source, "count": len(results), "results": results}
+
+        query = str(params.get("query") or "")
+        return self._lookup_one(sess, query, source, limit)
 
     def _task_submit(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()
