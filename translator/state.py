@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-STATE_SCHEMA_VERSION = 3
+STATE_SCHEMA_VERSION = 4
 
 
 def _now_utc() -> str:
@@ -102,6 +102,19 @@ class ProjectState:
                         translation TEXT,
                         updated_at TEXT NOT NULL,
                         PRIMARY KEY (idx, part_idx)
+                    );
+                    CREATE TABLE IF NOT EXISTS worker_ops (
+                        op_id TEXT PRIMARY KEY,
+                        project_id TEXT NOT NULL DEFAULT '',
+                        task_id TEXT NOT NULL,
+                        dispatch_id TEXT NOT NULL DEFAULT '',
+                        worker_id TEXT NOT NULL DEFAULT '',
+                        fingerprint TEXT NOT NULL,
+                        want_next INTEGER NOT NULL DEFAULT 0,
+                        status TEXT NOT NULL,
+                        outcome_json TEXT,
+                        error_text TEXT,
+                        recorded_at REAL NOT NULL
                     );
                     '''
                 )
@@ -774,5 +787,171 @@ class ProjectState:
                 "SELECT idx, chunk, output_rel, last_error, updated_at FROM records WHERE status = 'review'"
             ).fetchall()
             return {int(row['idx']): dict(row) for row in rows}
+        finally:
+            conn.close()
+
+    def _ensure_worker_ops_table(self, conn: sqlite3.Connection) -> None:
+        conn.execute(
+            '''
+            CREATE TABLE IF NOT EXISTS worker_ops (
+                op_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL DEFAULT '',
+                task_id TEXT NOT NULL,
+                dispatch_id TEXT NOT NULL DEFAULT '',
+                worker_id TEXT NOT NULL DEFAULT '',
+                fingerprint TEXT NOT NULL,
+                want_next INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL,
+                outcome_json TEXT,
+                error_text TEXT,
+                recorded_at REAL NOT NULL
+            )
+            '''
+        )
+
+    def get_worker_op(self, op_id: str) -> dict[str, Any] | None:
+        if not self.db_path.is_file():
+            return None
+        conn = self._connect()
+        try:
+            self._ensure_worker_ops_table(conn)
+            row = conn.execute('SELECT * FROM worker_ops WHERE op_id = ?', (op_id,)).fetchone()
+            if row is None:
+                return None
+            out = dict(row)
+            if out.get('outcome_json'):
+                out['outcome'] = json.loads(out['outcome_json'])
+            else:
+                out['outcome'] = None
+            return out
+        finally:
+            conn.close()
+
+    def begin_worker_op(
+        self,
+        *,
+        op_id: str,
+        project_id: str,
+        task_id: str,
+        worker_id: str,
+        fingerprint: str,
+        want_next: bool,
+        dispatch_id: str = '',
+    ) -> dict[str, Any]:
+        """Atomically reserve an op_id in SQLite, returning existing row if already present (BMT-09)."""
+        conn = self._connect()
+        try:
+            with conn:
+                self._ensure_worker_ops_table(conn)
+                existing = conn.execute('SELECT * FROM worker_ops WHERE op_id = ?', (op_id,)).fetchone()
+                if existing is not None:
+                    row = dict(existing)
+                    row['outcome'] = json.loads(row['outcome_json']) if row.get('outcome_json') else None
+                    return {'inserted': False, 'entry': row}
+                now = time.time()
+                conn.execute(
+                    '''
+                    INSERT INTO worker_ops (
+                        op_id, project_id, task_id, dispatch_id, worker_id,
+                        fingerprint, want_next, status, outcome_json, error_text, recorded_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', NULL, NULL, ?)
+                    ''',
+                    (op_id, project_id, task_id, dispatch_id, worker_id, fingerprint, 1 if want_next else 0, now),
+                )
+                return {
+                    'inserted': True,
+                    'entry': {
+                        'op_id': op_id,
+                        'project_id': project_id,
+                        'task_id': task_id,
+                        'dispatch_id': dispatch_id,
+                        'worker_id': worker_id,
+                        'fingerprint': fingerprint,
+                        'want_next': 1 if want_next else 0,
+                        'status': 'pending',
+                        'outcome': None,
+                        'recorded_at': now,
+                    },
+                }
+        finally:
+            conn.close()
+
+    def complete_worker_op(
+        self,
+        *,
+        op_id: str,
+        outcome: dict[str, Any],
+        dispatch_id: str = '',
+    ) -> None:
+        conn = self._connect()
+        try:
+            with conn:
+                self._ensure_worker_ops_table(conn)
+                conn.execute(
+                    '''
+                    UPDATE worker_ops
+                    SET status = 'accepted',
+                        dispatch_id = CASE WHEN ? <> '' THEN ? ELSE dispatch_id END,
+                        outcome_json = ?,
+                        error_text = NULL,
+                        recorded_at = ?
+                    WHERE op_id = ?
+                    ''',
+                    (dispatch_id, dispatch_id, json.dumps(outcome, ensure_ascii=False), time.time(), op_id),
+                )
+        finally:
+            conn.close()
+
+    def fail_worker_op(self, *, op_id: str, error_text: str) -> None:
+        conn = self._connect()
+        try:
+            with conn:
+                self._ensure_worker_ops_table(conn)
+                conn.execute(
+                    "UPDATE worker_ops SET status = 'failed', error_text = ?, recorded_at = ? WHERE op_id = ?",
+                    (error_text, time.time(), op_id),
+                )
+        finally:
+            conn.close()
+
+    def record_worker_op(
+        self,
+        *,
+        op_id: str,
+        project_id: str,
+        task_id: str,
+        worker_id: str,
+        fingerprint: str,
+        want_next: bool,
+        status: str,
+        outcome: dict[str, Any] | None,
+        recorded_at: float | None = None,
+        dispatch_id: str = '',
+    ) -> None:
+        conn = self._connect()
+        try:
+            with conn:
+                self._ensure_worker_ops_table(conn)
+                conn.execute(
+                    '''
+                    INSERT INTO worker_ops (
+                        op_id, project_id, task_id, dispatch_id, worker_id,
+                        fingerprint, want_next, status, outcome_json, error_text, recorded_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+                    ON CONFLICT(op_id) DO NOTHING
+                    ''',
+                    (
+                        op_id,
+                        project_id,
+                        task_id,
+                        dispatch_id,
+                        worker_id,
+                        fingerprint,
+                        1 if want_next else 0,
+                        status,
+                        json.dumps(outcome, ensure_ascii=False) if outcome is not None else None,
+                        recorded_at if recorded_at is not None else time.time(),
+                    ),
+                )
         finally:
             conn.close()

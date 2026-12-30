@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 
-from translator.game_profiles import canonicalize_game_id
+from translator.game_profiles import GameProfile, build_game_profile, canonicalize_game_id
 
 
 def _sha256_file(path: Path) -> str:
@@ -89,6 +89,7 @@ class ProjectSession:
     read_only: bool = True
     document_revision: int = 0
     active: bool = True
+    profile: GameProfile | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -102,6 +103,8 @@ class ProjectSession:
             "read_only": self.read_only,
             "document_revision": self.document_revision,
             "active": self.active,
+            "encoding": self.profile.encoding if self.profile is not None else "",
+            "qa_profile": self.profile.qa_profile if self.profile is not None else "",
         }
 
 
@@ -279,18 +282,22 @@ class ProjectService:
         info = inspect_project(work_dir, xml_path=xml_path, game=game)
         if not info.get("compatible", False):
             raise ValueError(f"Cannot open project ({info.get('stop_reason')}): {info.get('next_action')}")
+        resolved_game = str(info.get("game") or game)
+        # Resolve GameProfile before closing current session so failure opening B leaves A intact (BMT-08).
+        profile = build_game_profile(resolved_game)
         self.close_project()
         self._generation += 1
         session = ProjectSession(
             session_id=self.session_id,
             generation=self._generation,
-            game=str(info.get("game") or game),
+            game=profile.game_id,
             work_dir=Path(work_dir),
             project_id=str(info.get("project_id") or ""),
             source_xml_sha256=str(info.get("source_xml_sha256") or ""),
             read_only=read_only,
             document_revision=0,
             active=True,
+            profile=profile,
             metadata=info,
         )
         self.active = session

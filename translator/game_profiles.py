@@ -4,9 +4,13 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+_PROFILE_LOCK = threading.RLock()
 
 ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 PROFILES_PATH = ROOT / "games" / "profiles.json"
@@ -122,3 +126,60 @@ def apply_game_profile(
             tool.FORBIDDEN_GLYPHS = set(prof.forbidden_glyphs)
 
     return prof
+
+
+@contextmanager
+def scoped_game_profile(
+    profile_or_game: GameProfile | str,
+    *,
+    profiles: dict[str, Any] | None = None,
+    bdd_override: str = "",
+) -> Iterator[GameProfile]:
+    """Temporarily apply a GameProfile and restore prior env/module globals on exit (BMT-08)."""
+    env_keys = (
+        "BMT_GAME_ID",
+        "BMT_GAME_TITLE",
+        "BMT_GAME_LABEL",
+        "BMT_CP1251",
+        "BMT_SKIP_FIELDS",
+        "BMT_DB_PATH",
+    )
+    with _PROFILE_LOCK:
+        old_env = {k: os.environ.get(k) for k in env_keys}
+        from translator import text_utils
+        old_tu_glyphs = set(text_utils.FORBIDDEN_GLYPHS) if hasattr(text_utils, "FORBIDDEN_GLYPHS") else None
+
+        old_tool_state: dict[str, Any] | None = None
+        if "translator.eet_tool_impl" in sys.modules:
+            tool = sys.modules["translator.eet_tool_impl"]
+            old_tool_state = {
+                "GAME_ID": getattr(tool, "GAME_ID", None),
+                "GAME_TITLE": getattr(tool, "GAME_TITLE", None),
+                "GAME_LABEL": getattr(tool, "GAME_LABEL", None),
+                "CP1251": getattr(tool, "CP1251", None),
+                "CHECK_CP1251": getattr(tool, "CHECK_CP1251", None),
+                "SKIP_FIELDS": set(getattr(tool, "SKIP_FIELDS", set())),
+                "DEFAULT_DB": getattr(tool, "DEFAULT_DB", None),
+                "FORBIDDEN_GLYPHS": set(getattr(tool, "FORBIDDEN_GLYPHS", set())) if hasattr(tool, "FORBIDDEN_GLYPHS") else None,
+            }
+
+        try:
+            raw = profile_or_game.game_id if isinstance(profile_or_game, GameProfile) else profile_or_game
+            bdd = profile_or_game.bdd_path if isinstance(profile_or_game, GameProfile) and not bdd_override else bdd_override
+            prof = apply_game_profile(raw, profiles=profiles, bdd_override=bdd)
+            yield prof
+        finally:
+            for k, v in old_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+            if old_tu_glyphs is not None:
+                text_utils.FORBIDDEN_GLYPHS = old_tu_glyphs
+            if old_tool_state is not None and "translator.eet_tool_impl" in sys.modules:
+                tool = sys.modules["translator.eet_tool_impl"]
+                for k, v in old_tool_state.items():
+                    if k == "FORBIDDEN_GLYPHS" and v is None:
+                        continue
+                    if hasattr(tool, k):
+                        setattr(tool, k, v)

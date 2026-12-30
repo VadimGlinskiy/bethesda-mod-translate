@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-30",
+  "os": "Windows 11 (10.0.26100)",
+  "python": "3.12.16",
+  "live_llm_calls": 0,
+  "operations_per_mode": "5x (engine_info/list_games + progress) = 10 identical calls",
+  "modes": [
+    {
+      "mode": "python_source",
+      "pids": 10,
+      "calls": 10,
+      "cold_ms": 106.16,
+      "median_ms": 185.41,
+      "p95_ms": 265.34,
+      "total_ms": 1852.96
+    },
+    {
+      "mode": "portable_exe",
+      "pids": 10,
+      "calls": 10,
+      "cold_ms": 103.67,
+      "median_ms": 153.38,
+      "p95_ms": 227.58,
+      "total_ms": 1551.79
+    },
+    {
+      "mode": "worker_stdio_exe",
+      "pids": 1,
+      "calls": 10,
+      "cold_ms": 100.05,
+      "median_ms": 0.3,
+      "p95_ms": 1.47,
+      "total_ms": 127.83
+    },
+    {
+      "mode": "mcp_stdio_exe",
+      "pids": 1,
+      "calls": 10,
+      "cold_ms": 104.2,
+      "median_ms": 0.36,
+      "p95_ms": 1.49,
+      "total_ms": 132.99,
+      "tools_list_bytes": 2763,
+      "tools_list_est_tokens": 691
+    }
+  ]
+}

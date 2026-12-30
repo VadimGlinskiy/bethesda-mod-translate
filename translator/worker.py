@@ -16,8 +16,9 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from translator.cache import BoundedLruCache, CacheKey, file_stat_sig
-from translator.game_profiles import apply_game_profile, canonicalize_game_id
+from translator.game_profiles import scoped_game_profile
 from translator.service import ProjectService, inspect_project
+from translator.state import ProjectState
 
 PROTOCOL_VERSION = "1.0"
 MAX_LINE_BYTES = 8 * 1024 * 1024
@@ -69,6 +70,7 @@ class WorkerServer:
         self.cancel_event = threading.Event()
         self.started_at = time.time()
         self._out_lock = threading.Lock()
+        self._fault_hook = None  # optional callable(stage: str) for crash-recovery tests (BMT-10)
         self._handlers = {
             "engine.info": self._engine_info,
             "health": self._health,
@@ -220,25 +222,34 @@ class WorkerServer:
             removed.append(rel)
         return {"dry_run": dry_run, "removed": removed, "count": len(removed)}
 
+    def _check_generation(self, params: dict[str, Any], sess: Any) -> None:
+        exp_gen = params.get("expected_generation")
+        if exp_gen is not None and int(exp_gen) != sess.generation:
+            raise WorkerError("conflict", f"stale generation: expected={exp_gen} active={sess.generation}")
+        exp_pid = str(params.get("expected_project_id") or "").strip()
+        if exp_pid and sess.project_id and exp_pid != sess.project_id:
+            raise WorkerError("conflict", f"project_id mismatch: expected={exp_pid} active={sess.project_id}")
+
     def _invoke_cli(self, sub_args: list[str]) -> dict[str, Any]:
         sess = self._require_project()
         if not sess.game:
             raise WorkerError("bad_request", "GAME_PROFILE_MISSING: active session has no resolved game profile")
         import io
         from contextlib import redirect_stdout
-        prof = apply_game_profile(sess.game, profiles=self.profiles or None)
         from translator import eet_tool_impl
 
+        target_profile = sess.profile if sess.profile is not None else sess.game
         buf = io.StringIO()
         old_argv = sys.argv
-        try:
-            sys.argv = [f"bethesda-translate --game {prof.game_id}", *sub_args]
-            with redirect_stdout(buf):
-                rc = int(eet_tool_impl.main() or 0)
-        except SystemExit as exc:
-            rc = int(exc.code) if isinstance(exc.code, int) else 1
-        finally:
-            sys.argv = old_argv
+        with scoped_game_profile(target_profile, profiles=self.profiles or None) as prof:
+            try:
+                sys.argv = [f"bethesda-translate --game {prof.game_id}", *sub_args]
+                with redirect_stdout(buf):
+                    rc = int(eet_tool_impl.main() or 0)
+            except SystemExit as exc:
+                rc = int(exc.code) if isinstance(exc.code, int) else 1
+            finally:
+                sys.argv = old_argv
         raw = buf.getvalue().strip()
         try:
             parsed = json.loads(raw) if raw else {}
@@ -248,6 +259,7 @@ class WorkerServer:
 
     def _task_next(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()
+        self._check_generation(params, sess)
         if sess.read_only:
             raise WorkerError("conflict", "project is opened read_only; reopen with read_only=false to issue tasks")
         if self.cancel_event.is_set():
@@ -265,14 +277,17 @@ class WorkerServer:
         return work_dir / "state" / "worker_ops.json"
 
     def _load_ops_ledger(self, work_dir: Path) -> dict[str, Any]:
+        """Read legacy worker_ops.json strictly; never treat corrupt JSON as empty (BMT-09)."""
         p = self._ops_ledger_path(work_dir)
         if not p.is_file():
             return {}
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
-        except (OSError, ValueError):
-            return {}
+        except (OSError, ValueError) as exc:
+            raise WorkerError("internal_error", f"corrupt worker_ops.json: {exc}") from exc
+        if not isinstance(data, dict):
+            raise WorkerError("internal_error", "corrupt worker_ops.json: expected JSON object")
+        return data
 
     def _save_ops_ledger(self, work_dir: Path, ledger: dict[str, Any]) -> None:
         p = self._ops_ledger_path(work_dir)
@@ -280,6 +295,39 @@ class WorkerServer:
         tmp = p.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, p)
+
+    def _lookup_worker_op(self, sess: Any, op_id: str) -> dict[str, Any] | None:
+        """Check SQLite worker_ops first, migrating legacy worker_ops.json entry if present."""
+        st = ProjectState(sess.work_dir)
+        entry = st.get_worker_op(op_id)
+        if entry is not None:
+            return entry
+        legacy = self._load_ops_ledger(sess.work_dir)
+        leg_entry = legacy.get(op_id)
+        if isinstance(leg_entry, dict):
+            if st.db_path.is_file():
+                st.record_worker_op(
+                    op_id=op_id,
+                    project_id=sess.project_id,
+                    task_id=str(leg_entry.get("task_id") or ""),
+                    worker_id=str(leg_entry.get("worker") or ""),
+                    fingerprint=str(leg_entry.get("fingerprint") or ""),
+                    want_next=bool(leg_entry.get("want_next", False)),
+                    status="accepted",
+                    outcome=leg_entry.get("outcome") if isinstance(leg_entry.get("outcome"), dict) else None,
+                    recorded_at=float(leg_entry.get("recorded_at") or time.time()),
+                )
+            return {
+                "op_id": op_id,
+                "project_id": sess.project_id,
+                "task_id": leg_entry.get("task_id"),
+                "worker_id": leg_entry.get("worker"),
+                "fingerprint": leg_entry.get("fingerprint"),
+                "status": "accepted",
+                "recorded_at": leg_entry.get("recorded_at"),
+                "outcome": leg_entry.get("outcome"),
+            }
+        return None
 
     def _glossary_lookup(self, params: dict[str, Any]) -> dict[str, Any]:
         """Pointwise read-only glossary lookup without loading full GLOSSARY.md (WM-08.04)."""
@@ -307,6 +355,7 @@ class WorkerServer:
 
     def _task_submit(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()
+        self._check_generation(params, sess)
         if sess.read_only:
             raise WorkerError("conflict", "project is opened read_only")
         task_id = str(params.get("task_id") or "").strip()
@@ -326,40 +375,91 @@ class WorkerServer:
             raise WorkerError("bad_request", "response_path or response object is required")
         worker_id = str(params.get("worker") or "").strip()
         op_id = str(params.get("op_id") or "").strip()
+        want_next = bool(params.get("next"))
 
-        fp_src = f"{task_id}|{worker_id}|{resp_path}|{bool(params.get('next'))}"
+        # Canonical content fingerprint independent of temp file path (BMT-09).
+        content_sha = ""
         rp = Path(resp_path)
         if rp.is_file():
-            fp_src += "|" + hashlib.sha256(rp.read_bytes()).hexdigest()
+            raw_bytes = rp.read_bytes()
+            try:
+                parsed = json.loads(raw_bytes.decode("utf-8"))
+                content_sha = hashlib.sha256(
+                    json.dumps(parsed, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                ).hexdigest()
+            except ValueError:
+                content_sha = hashlib.sha256(raw_bytes).hexdigest()
+        fp_src = f"{task_id}|{worker_id}|{want_next}|{content_sha}"
         fingerprint = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()
 
+        st = ProjectState(sess.work_dir)
         if op_id:
-            ledger = self._load_ops_ledger(sess.work_dir)
-            existing = ledger.get(op_id)
-            if isinstance(existing, dict):
+            # First check legacy worker_ops.json (raises explicit error if corrupt) and migrate into SQLite.
+            existing = self._lookup_worker_op(sess, op_id)
+            if existing is not None:
                 if existing.get("fingerprint") != fingerprint:
                     raise WorkerError("conflict", f"op_id '{op_id}' already used with a different payload")
-                return {**existing["outcome"], "op_id": op_id, "replayed": True}
+                if existing.get("status") == "accepted" and isinstance(existing.get("outcome"), dict):
+                    return {**existing["outcome"], "op_id": op_id, "replayed": True, "status": "accepted"}
+                if existing.get("status") == "pending":
+                    raise WorkerError("conflict", f"op_id '{op_id}' is still pending; inspect operation.status before retrying")
+
+            if st.db_path.is_file():
+                res = st.begin_worker_op(
+                    op_id=op_id,
+                    project_id=sess.project_id,
+                    task_id=task_id,
+                    worker_id=worker_id,
+                    fingerprint=fingerprint,
+                    want_next=want_next,
+                )
+                if not res["inserted"]:
+                    entry = res["entry"]
+                    if entry.get("fingerprint") != fingerprint:
+                        raise WorkerError("conflict", f"op_id '{op_id}' already used with a different payload")
+                    if entry.get("status") == "accepted" and isinstance(entry.get("outcome"), dict):
+                        return {**entry["outcome"], "op_id": op_id, "replayed": True, "status": "accepted"}
+                    raise WorkerError("conflict", f"op_id '{op_id}' is still {entry.get('status')}; inspect operation.status")
+
+        if self._fault_hook is not None:
+            self._fault_hook("before_commit")
 
         args = ["submit-task", "--work", str(sess.work_dir), "--task-id", task_id, "--response", resp_path]
         if worker_id:
             args.extend(["--worker", worker_id])
-        if params.get("next"):
+        if want_next:
             args.append("--next")
-        outcome = self._invoke_cli(args)
+        try:
+            outcome = self._invoke_cli(args)
+        except Exception as exc:
+            if op_id and st.db_path.is_file():
+                st.fail_worker_op(op_id=op_id, error_text=f"{type(exc).__name__}: {exc}")
+            raise
+
+        if self._fault_hook is not None:
+            self._fault_hook("after_translation_commit")
 
         if op_id:
-            ledger = self._load_ops_ledger(sess.work_dir)
-            ledger[op_id] = {
-                "op_id": op_id,
-                "task_id": task_id,
-                "worker": worker_id,
-                "fingerprint": fingerprint,
-                "recorded_at": time.time(),
-                "outcome": outcome,
-            }
-            self._save_ops_ledger(sess.work_dir, ledger)
-            return {**outcome, "op_id": op_id, "replayed": False}
+            dispatch_id = ""
+            if isinstance(outcome.get("data"), dict):
+                dispatch_id = str(outcome["data"].get("dispatch_id") or "")
+            if st.db_path.is_file():
+                st.complete_worker_op(op_id=op_id, outcome=outcome, dispatch_id=dispatch_id)
+            else:
+                ledger = self._load_ops_ledger(sess.work_dir)
+                ledger[op_id] = {
+                    "op_id": op_id,
+                    "task_id": task_id,
+                    "worker": worker_id,
+                    "fingerprint": fingerprint,
+                    "want_next": want_next,
+                    "recorded_at": time.time(),
+                    "outcome": outcome,
+                }
+                self._save_ops_ledger(sess.work_dir, ledger)
+            if self._fault_hook is not None:
+                self._fault_hook("before_response")
+            return {**outcome, "op_id": op_id, "replayed": False, "status": "accepted"}
         return outcome
 
     def _operation_status(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -367,16 +467,19 @@ class WorkerServer:
         op_id = str(params.get("op_id") or "").strip()
         if not op_id:
             raise WorkerError("bad_request", "op_id is required")
-        ledger = self._load_ops_ledger(sess.work_dir)
-        entry = ledger.get(op_id)
-        if not isinstance(entry, dict):
+        entry = self._lookup_worker_op(sess, op_id)
+        if entry is None:
             raise WorkerError("not_found", f"operation not found: {op_id}")
         return {
             "op_id": op_id,
+            "project_id": entry.get("project_id", sess.project_id),
             "task_id": entry.get("task_id"),
-            "worker": entry.get("worker"),
+            "dispatch_id": entry.get("dispatch_id", ""),
+            "worker": entry.get("worker_id") or entry.get("worker"),
+            "status": entry.get("status", "accepted"),
             "recorded_at": entry.get("recorded_at"),
             "outcome": entry.get("outcome"),
+            "error_text": entry.get("error_text"),
         }
 
     def _finalize(self, params: dict[str, Any]) -> dict[str, Any]:
