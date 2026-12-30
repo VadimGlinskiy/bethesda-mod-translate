@@ -71,6 +71,15 @@ def _read_sqlite_meta_ro(work_dir: Path) -> dict[str, Any]:
             if "tasks" in tables:
                 row = conn.execute("SELECT COUNT(*) FROM tasks WHERE status='open'").fetchone()
                 info["open_tasks"] = int(row[0]) if row else 0
+                row_p = conn.execute("SELECT COUNT(*) FROM tasks WHERE status='partial'").fetchone()
+                info["partial_tasks"] = int(row_p[0]) if row_p else 0
+                row_e = conn.execute("SELECT COUNT(*) FROM tasks WHERE status='expired'").fetchone()
+                info["expired_tasks"] = int(row_e[0]) if row_e else 0
+            if "records" in tables:
+                row_v = conn.execute("SELECT COUNT(*) FROM records WHERE status='validated'").fetchone()
+                info["validated_records"] = int(row_v[0]) if row_v else 0
+                row_r = conn.execute("SELECT COUNT(*) FROM records WHERE status='review'").fetchone()
+                info["review_records"] = int(row_r[0]) if row_r else 0
         finally:
             conn.close()
     except sqlite3.Error as exc:
@@ -221,7 +230,24 @@ def inspect_project(
                 stop_reason = "source_xml_mismatch"
                 next_action = "update_preview_or_new_work"
 
-    if compatible and sq.get("open_tasks") == 0:
+    required_total = len(((manifest or {}).get("translation_plan") or {}).get("required_indices") or [])
+    validated_records = sq.get("validated_records")
+    review_records = int(sq.get("review_records") or 0)
+    partial_tasks = int(sq.get("partial_tasks") or 0)
+    expired_tasks = int(sq.get("expired_tasks") or 0)
+    remaining_records = (
+        max(0, required_total - int(validated_records))
+        if (required_total > 0 and validated_records is not None)
+        else None
+    )
+
+    all_done = (
+        sq.get("open_tasks") == 0
+        and partial_tasks == 0
+        and review_records == 0
+        and (remaining_records is None or remaining_records == 0)
+    )
+    if compatible and all_done:
         stage = "ready_to_finalize"
         next_action = "finalize"
     elif compatible and sq.get("exists"):
@@ -246,6 +272,12 @@ def inspect_project(
         "scope": scope,
         "stage": stage,
         "open_tasks": sq.get("open_tasks"),
+        "partial_tasks": partial_tasks,
+        "expired_tasks": expired_tasks,
+        "validated_records": validated_records,
+        "required_total": required_total or None,
+        "remaining_records": remaining_records,
+        "review_records": review_records,
         "stop_reason": stop_reason,
         "next_action": next_action,
     }
