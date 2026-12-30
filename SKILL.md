@@ -27,7 +27,8 @@ python $BT --game <game> --info
 
 Если в сессии доступны [инструменты MCP](docs/MCP_SETUP.md) `bmt_*`, работай через них. Наличие EXE само по себе не означает, что MCP подключён.
 
-1. Для **нового** проекта сначала подготовь `work` через CLI: `python $BT --game <game> start "<mod.xml>" --work "<work>"`.
+0. **Сначала найди существующую рабочую папку `work/`** (не создавай дубль рядом с XML и не теряй глоссарий!): вызови `bmt_engine_info` и проверь поле `default_work_dir` (обычно `<repo>\work\<имя_мода>*`), а также каталог рядом с XML на наличие `manifest.json` и `state\project.sqlite`. Если найдена существующая папка — проверяй её через `bmt_project_inspect(work_dir=..., xml_path=..., game="<game>")` и открывай её же.
+1. Для **нового** проекта (только если существующая `work/` не найдена) подготовь `work` через CLI: `python $BT --game <game> start "<mod.xml>" --work "<work>"`.
 2. Для **просмотра** открывай проект с `read_only=true` (`bmt_task_next` в этом режиме заблокирован и не расходует задачи).
 3. Для **перевода** открой проект через `bmt_project_open(work_dir=..., xml_path=..., game="<game>", read_only=false)` и получи задание через `bmt_task_next`.
 4. Сверяй термины через `bmt_glossary_lookup`. В `bmt_task_submit` передавай `response` прямо в запросе, указывай `op_id` и `next=true`. Если ответ уже содержит следующее задание, работай с ним.

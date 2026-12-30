@@ -105,12 +105,23 @@ class WorkerServer:
         req_proto = str(params.get("protocol_version") or PROTOCOL_VERSION)
         if req_proto.split(".")[0] != PROTOCOL_VERSION.split(".")[0]:
             raise WorkerError("incompatible_version", f"unsupported protocol_version: {req_proto}")
+        root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
+        if root.name == "bethesda-translate" and root.parent.name == "dist":
+            root = root.parents[1]
+        work_root = root / "work"
+        existing_works = (
+            sorted(p.name for p in work_root.iterdir() if p.is_dir() and ((p / "manifest.json").is_file() or (p / "state" / "project.sqlite").is_file()))
+            if work_root.is_dir()
+            else []
+        )
         return {
             "protocol_version": PROTOCOL_VERSION,
             "engine": "bethesda-mod-translate",
             "mode": "unified-in-process",
             "pid": os.getpid(),
             "games": sorted((self.profiles.get("games") or {}).keys()),
+            "default_work_dir": str(work_root),
+            "existing_work_projects": existing_works,
             "capabilities": list(CAPABILITIES),
         }
 
