@@ -1,109 +1,144 @@
-# bethesda-mod-translate
+# Перевод модов Bethesda на русский
 
-Перевод модов для **Skyrim, Fallout 4, Fallout 3, Fallout: New Vegas, Oblivion и Morrowind** с английского на русский. Экспортируйте мод в XML через ESP-ESM Translator, передайте файл агенту и импортируйте переведённую копию обратно.
+`bethesda-mod-translate` переводит с английского на русский тексты из XML, выгруженного через ESP-ESM Translator. Поддерживаются Morrowind, Oblivion, Skyrim, Fallout 3, Fallout: New Vegas и Fallout 4.
 
-**[Инструкция для агента](SKILL.md)** · **[Справочник](docs/REFERENCE.md)** · **[Настройки модели](docs/CONFIG.md)** · **[Подключение MCP](docs/MCP_SETUP.md)** · **[Проверка перевода](https://github.com/VadimGlinskiy/mod-translation-qa)**
+По умолчанию переводит ваш агент. Ему нужен доступ к файлам и командам на компьютере. Для запуска из исходников нужен Python 3.10+. Отдельный ключ API или сервер модели для этого режима не требуется.
 
 ## Первый перевод
 
-Понадобятся Python 3.10+ и агент, который умеет читать файлы и запускать команды. По умолчанию переводит сам агент — отдельный API-ключ и локальный сервер не нужны.
+1. Откройте мод в ESP-ESM Translator и экспортируйте текст в XML.
+2. Укажите агенту игру и путь к экспорту. В примере ниже замените Skyrim и путь на свои.
+3. Когда агент закончит перевод и проверит результат, импортируйте копию `MyMod_ru.xml` в ESP-ESM Translator. Новые переводы получают статус `50`.
 
-1. В ESP-ESM Translator откройте мод и экспортируйте текст в XML.
-2. Отправьте агенту сообщение, подставив игру и путь к файлу:
+> Используй навык `bethesda-mod-translate`. Переведи на русский `D:\Mods\MyMod.xml` для Skyrim. Если перевод уже начат, проверь прогресс и продолжи в той же рабочей папке. Сохрани результат в отдельный XML и сообщи путь к нему.
 
-> Используй навык `bethesda-mod-translate`, прочитай его `SKILL.md` и карточку нужной игры из `references/`. Переведи `D:\Mods\MyMod.xml` для `<Skyrim|Fallout 4|Fallout 3|New Vegas|Oblivion|Morrowind>` на русский. Если перевод этого мода уже начат, продолжай существующую work-папку через `progress` и не запускай `prepare` повторно.
+**Сохраните рабочую папку мода.** В ней остаются очередь заданий, переводы и решения по глоссарию. Она понадобится, если вы прервёте работу или автор выпустит обновление.
 
-При первом запуске создаётся рабочая папка `work\MyMod\` с резервной копией, очередью и итоговым `MyMod_ru.xml`. Исходный XML не изменяется. Импортируйте готовый `MyMod_ru.xml` в ESP-ESM Translator (новые переводы получают статус `50`).
+## Другие задачи
 
 <details>
-<summary>DLC, патч или дополнение к уже переведённому моду</summary>
+<summary>Перевести часть мода</summary>
 
-Нужно только когда есть основной мод и дополнение/патч к нему:
-- `main_tm.sqlite` (память переводов) автоматически подставляет совпавшие строки как `Auto-TM` **за 0 токенов**.
-- `glossary.json` сохраняет те же имена NPC, локаций и терминов.
+**Имена персонажей, предметы, места и фракции**
 
-**Промпт агенту:**
+> Используй навык `bethesda-mod-translate`. Переведи на русский только сущности из `D:\Mods\MyMod.xml` для Skyrim (`--only entity`). Если проект уже есть, продолжи в нём.
 
-> Используй навык `bethesda-mod-translate`, прочитай `SKILL.md` и карточку игры. Переведи `D:\Mods\DLC.xml` на русский как дополнение к `work\Main`. Если у этого DLC уже есть work-папка, продолжи её через `progress`. Если `work\Main\main_tm.sqlite` ещё нет — сначала сделай `tm-import` из `work\Main\Main_ru.xml`, затем при первом `prepare` подключи `--tm "work\Main\main_tm.sqlite"` и `--extra-glossary "work\Main\glossary.json"`.
+**Стадии квестов и записи в журнале**
 
-**Вручную:**
+> Используй навык `bethesda-mod-translate`. Переведи на русский только тексты заданий из `D:\Mods\MyMod.xml` для Skyrim (`--only quest`). Если проект уже есть, продолжи в нём.
+
+**Темы диалогов и реплики**
+
+> Используй навык `bethesda-mod-translate`. Переведи на русский только диалоги из `D:\Mods\MyMod.xml` для Skyrim (`--only dialogue`). Если проект уже есть, продолжи в нём.
+
+**Книги, записки и терминалы**
+
+> Используй навык `bethesda-mod-translate`. Переведи на русский только книги, записки и терминалы из `D:\Mods\MyMod.xml` для Skyrim (`--only book`). Если проект уже есть, продолжи в нём.
+
+**Сообщения в скриптах**
+
+> Используй навык `bethesda-mod-translate`. Переведи на русский только сообщения в скриптах из `D:\Mods\MyMod.xml` для Oblivion (`--only script`). Сохрани исполняемый код без изменений. Если проект уже есть, продолжи в нём.
+
+Категории можно объединять, например `--only entity,quest`. Если нужны и названия квестов, и записи журнала, выберите обе категории. Доступность полей скриптов зависит от игры.
+
+</details>
+
+<details>
+<summary>Оценить объём работы или собрать глоссарий</summary>
+
+> Используй навык `bethesda-mod-translate`. Оцени объём перевода `D:\Mods\MyMod.xml` для Skyrim. Для нового мода используй `estimate`, для начатого — `progress`. Покажи объём по категориям и сколько осталось перевести. Перевод пока не начинай.
+
+> Используй навык `bethesda-mod-translate`. Переведи сущности из `D:\Mods\MyMod.xml` для Skyrim и обнови глоссарий. Если он уже есть, сохрани утверждённые варианты. Покажи спорные названия. Диалоги пока не переводи.
+
+</details>
+
+<details>
+<summary>Продолжить прерванный перевод или перейти на новую версию мода</summary>
+
+**Если файл тот же**
+
+> Используй навык `bethesda-mod-translate`. Найди проект `D:\Mods\MyMod.xml` для Skyrim, проверь `progress` и продолжи с незавершённых заданий. Не запускай `prepare` повторно.
+
+**Если автор обновил мод**
+
+> Используй навык `bethesda-mod-translate`. Сравни новый экспорт `D:\Mods\MyMod_v2.xml` для Skyrim с проектом `work\MyMod` через `update-preview`. Перенеси совпавшие переводы через `update`. Переведи новые и изменённые строки, а неоднозначные совпадения покажи отдельно.
+
+</details>
+
+<details>
+<summary>Перевести DLC или патч к готовому моду</summary>
+
+Память переводов (`main_tm.sqlite`) позволяет повторно использовать совпавшие строки. Глоссарий помогает сохранить имена и названия из основного мода.
+
+> Используй навык `bethesda-mod-translate`. Переведи `D:\Mods\DLC.xml` для Skyrim с учётом основного мода из `work\Main`. Если перевод DLC уже начат, продолжи его. Для нового проекта подключи глоссарий основного мода и память переводов. Если базы памяти ещё нет, создай её из `work\Main\Main_ru.xml` через `tm-import`.
+
+Вручную для нового DLC выполните из папки проекта следующие команды. Если база уже готова, пропустите первую.
 
 ```powershell
-# 1. Сохранить переведённый основной мод в память переводов
 python bethesda_translate.py --game skyrim tm-import "work\Main\Main_ru.xml" --db "work\Main\main_tm.sqlite"
-
-# 2. Подготовить DLC с памятью и глоссарием основного мода
 python bethesda_translate.py --game skyrim prepare "D:\Mods\DLC.xml" --work "work\DLC" --tm "work\Main\main_tm.sqlite" --extra-glossary "work\Main\glossary.json"
 ```
 
 </details>
 
 <details>
-<summary>Готовые промпты (часть мода, оценка, глоссарий, продолжение, обновление, QA)</summary>
+<summary>Проверить готовый перевод</summary>
 
-**Только часть мода (`--only`):**
+Для вычитки есть отдельный навык [mod-translation-qa](https://github.com/VadimGlinskiy/mod-translation-qa).
 
-| Категория | Что переводится | Готовый промпт |
-|---|---|---|
-| `entity` | Предметы, места, NPC, фракции | `Используй навык bethesda-mod-translate и переведи только сущности (--only entity) из D:\Mods\MyMod.xml для <игра> на русский. Если перевод уже начат, продолжи существующую work-папку через progress.` |
-| `quest` | Названия и стадии квестов | `Используй навык bethesda-mod-translate и переведи только квесты (--only quest) из D:\Mods\MyMod.xml для <игра> на русский. Если перевод уже начат, продолжи существующую work-папку через progress.` |
-| `dialogue` | Темы диалогов и реплики | `Используй навык bethesda-mod-translate и переведи только диалоги (--only dialogue) из D:\Mods\MyMod.xml для <игра> на русский. Если перевод уже начат, продолжи существующую work-папку через progress.` |
-| `book` | Книги, записки, терминалы | `Используй навык bethesda-mod-translate и переведи только книги (--only book) из D:\Mods\MyMod.xml для <игра> на русский. Если перевод уже начат, продолжи существующую work-папку через progress.` |
-| `script` | Сообщения из скриптов | `Используй навык bethesda-mod-translate и переведи только скрипты (--only script) из D:\Mods\MyMod.xml для <игра> на русский. Если перевод уже начат, продолжи существующую work-папку через progress.` |
-
-Категории можно сочетать через запятую: `--only entity,quest,script`.
-
-**Только оценка объёма (без перевода):**
-> Используй навык `bethesda-mod-translate`. Оцени `D:\Mods\MyMod.xml` для `<игра>` без перевода. Если work-папка уже есть, возьми сводку через `progress`; `prepare` запускай только при первом запуске. Выведи: всего записей, Auto-BDD, сколько чанков и слов осталось. Перевод пока не начинай.
-
-**Подготовка глоссария (до диалогов):**
-> Используй навык `bethesda-mod-translate`. Найди work-папку `MyMod`. Если она есть — продолжи через `progress`. Создай `glossary.json` только при его отсутствии и сохрани существующие ручные решения. Диалоги пока не переводи.
-
-**Продолжить прерванный перевод:**
-> Используй навык `bethesda-mod-translate`. Найди существующую work-папку для `MyMod.xml`, проверь `progress` и продолжи только незавершённые задания. Не запускай `prepare` повторно и не создавай новую папку.
-
-**Обновить перевод под новую версию мода:**
-> Используй навык `bethesda-mod-translate`. Возьми старую work-папку `MyMod` и запусти `update-preview` для `D:\Mods\MyMod_v2.xml`. Затем перенеси завершённые переводы через `update` и продолжи только оставшиеся задания.
-
-**Проверить готовый `_ru.xml` через `mod-translation-qa`:**
-> Используй навык `mod-translation-qa`, прочитай его `SKILL.md` и проверь переведённый `MyMod_ru.xml` с профилем `<skyrim|fallout4|fallout3|vegas|oblivion|morrowind>`. Покажи критичные ошибки с контекстом соседних реплик, файл пока не патчь.
+> Используй навык `mod-translation-qa`. Проверь `D:\Mods\MyMod_ru.xml` для Skyrim. Покажи ошибки с оригиналом и соседними репликами, если они доступны. Файл не меняй.
 
 </details>
 
-<details>
-<summary>Перевод через LM Studio или llama-server</summary>
+## Запуск из командной строки
 
-Загрузите модель и запустите совместимый локальный сервер (`http://127.0.0.1:1234/v1`).
-
-```powershell
-python bethesda_translate.py --game skyrim translate "D:\Mods\MyMod.xml" --work "work\MyMod" --mode local --config config.example.json --output "D:\Mods\MyMod_ru.xml"
-```
-
-После обрыва повторите команду с `--resume`.
-
-</details>
+Команды выполняются из папки репозитория. Команда `--list-games` показывает, нашёл ли переводчик базу официальной локализации (`bdd.sqlite`). Путь можно указать в `games/profiles.json`, переменной `BDD_SOURCE` или параметре `--bdd`.
 
 <details>
-<summary>Основные команды CLI, воркер и MCP</summary>
+<summary>Перевод через CLI</summary>
 
 ```powershell
-# Список игр и готовность баз bdd.sqlite
 python bethesda_translate.py --list-games
-
-# Старт / продолжение / проверка / сборка
 python bethesda_translate.py --game skyrim start "D:\Mods\MyMod.xml" --work "work\MyMod"
 python bethesda_translate.py --game skyrim lookup "Dragonborn" "Whiterun"
 python bethesda_translate.py --game skyrim progress --work "work\MyMod"
-python bethesda_translate.py --game skyrim next-task --work "work\MyMod" --pack-scenes --inline
-python bethesda_translate.py --game skyrim submit-task --work "work\MyMod" --task-id "<id>" --response "<ans.json>" --next
-python bethesda_translate.py --game skyrim finalize "D:\Mods\MyMod.xml" --work "work\MyMod" --output "work\MyMod\MyMod_ru.xml"
-
-# Постоянный воркер (JSON Lines UTF-8) и MCP-сервер (stdio)
-python bethesda_translate.py worker --stdio
-python bethesda_translate.py mcp --stdio --allowed-root "D:\Projects\ESP"
 ```
 
-Путь к `bdd.sqlite` задаётся в `games/profiles.json`, переменной `BDD_SOURCE` или флагом `--bdd`.
+Для существующего проекта начните с `progress`. Когда очередь готова, получите задание, подготовьте ответ и передайте его через `submit-task`. Параметр `--next` сразу возвращает следующее задание.
+
+```powershell
+python bethesda_translate.py --game skyrim next-task --work "work\MyMod" --pack-scenes --inline
+python bethesda_translate.py --game skyrim submit-task --work "work\MyMod" --task-id "<id>" --response "<ans.json>" --next
+```
+
+Когда очередь вернёт `apply-output`, соберите перевод в отдельный файл.
+
+```powershell
+python bethesda_translate.py --game skyrim finalize "D:\Mods\MyMod.xml" --work "work\MyMod" --output "work\MyMod\MyMod_ru.xml"
+```
+
+</details>
+
+<details>
+<summary>Локальная модель в LM Studio или llama-server</summary>
+
+Запустите локальный сервер, укажите его адрес и имя загруженной модели в `config.json` по [описанию настроек](docs/CONFIG.md). Для продолжения после остановки добавьте `--resume`.
+
+```powershell
+python bethesda_translate.py --game skyrim translate "D:\Mods\MyMod.xml" --work "work\MyMod" --mode local --config config.json --output "D:\Mods\MyMod_ru.xml"
+```
+
+</details>
+
+<details>
+<summary>Постоянный процесс и MCP</summary>
+
+[Настройка MCP](docs/MCP_SETUP.md) нужна клиентам, которые вызывают инструменты `bmt_*`. Для собственной программы доступен [протокол JSON Lines](contracts/worker.md). Выберите одну команду. Для MCP укажите каталог, в котором лежат исходный XML, рабочая папка и результат.
+
+```powershell
+python bethesda_translate.py worker --stdio
+python bethesda_translate.py mcp --stdio --allowed-root "D:\Mods"
+```
 
 </details>
 
@@ -123,7 +158,7 @@ python bethesda_translate.py mcp --stdio --allowed-root "D:\Projects\ESP"
 - [SKILL.md](SKILL.md) — инструкция для агента
 - [docs/REFERENCE.md](docs/REFERENCE.md) — глоссарий, откат решений, переиндексация BDD, обновление версий модов
 - [docs/CONFIG.md](docs/CONFIG.md) — настройки локальной модели
-- [docs/CLI_PROTOCOL.md](docs/CLI_PROTOCOL.md) — коды возврата и протокол CLI
+- [docs/CLI_PROTOCOL.md](docs/CLI_PROTOCOL.md) — команды и коды возврата
 - [docs/MCP_SETUP.md](docs/MCP_SETUP.md) — подключение MCP в Codex и других клиентах
 - [contracts/worker.md](contracts/worker.md) — протокол `worker --stdio`
 - [contracts/mcp_tools.md](contracts/mcp_tools.md) — список инструментов MCP
