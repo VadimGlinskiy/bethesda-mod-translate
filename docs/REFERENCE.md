@@ -1,6 +1,6 @@
-# Fallout 4 Mod Translator — Reference
+# Bethesda Mod Translator — Reference
 
-Detailed reference moved out of `SKILL.md` (G04.23) to keep the hot-path prompt compact.
+Detailed reference moved out of `SKILL.md` to keep the hot-path prompt compact.
 
 ## Glossary lifecycle & decision store
 - Keep one glossary decision store per work folder at `state/glossary_decisions.json`. `glossary.json`, `GLOSSARY.md`, `glossary_conflicts.json`, and `glossary_components.json` are rebuilt as one derived revision from accepted record evidence and saved decisions. The revision marker is written last so a partial write is detected and repaired on the next publish or build.
@@ -21,10 +21,10 @@ python $TOOL finalize "<mod.xml>" --work "<work>" --output "<work>\<mod_ru.xml>"
 ```
 
 ## Re-indexing BDD (only if BDD changes)
-`data\BDD_Fallout4_EN-RU.xml.gz` auto-indexes into `data\bdd.sqlite` on first run. To re-index manually:
+`data\<game>\BDD_*.xml.gz` auto-indexes into `data\<game>\bdd.sqlite` on first run. To re-index manually:
 ```powershell
-python $TOOL index-bdd --bdd "data\BDD_Fallout4_EN-RU.xml.gz"
-python $TOOL index-bdd --bdd "D:\Projects\ESP\BDD\BDD_Fallout4_EN-RU.eet" --dump-xml "data\BDD_Fallout4_EN-RU.xml.gz"
+python $TOOL --game <game> index-bdd --bdd "data\<game>\<BDD_archive.xml.gz>"
+python $TOOL --game <game> index-bdd --bdd "<path\to\BDD.eet>" --dump-xml "data\<game>\<BDD_archive.xml.gz>"
 ```
 
 ## Mod Version Update (vs. Resuming Same Version)

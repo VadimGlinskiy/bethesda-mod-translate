@@ -1,17 +1,11 @@
-# Architecture (Bethesda Mod Translator Core v2.0.0)
+# Architecture (`bethesda-mod-translate`)
 
-Six standalone GitHub repositories share one canonical, zero-dependency Python stdlib core (`scripts/sync_core.py`, `translator/core/manifest.json`, 24 modules):
-
-- `fallout4-mod-translator` (canonical source)
-- `fallout3-mod-translator` (`D:\Projects\follaut3-mod-translator`)
-- `vegas-mod-translator`
-- `oblivion-mod-translator`
-- `morrowind-mod-translator`
-- `skyrim-mod-translator`
+One unified repository and Python stdlib core (zero external dependencies) serves all 6 Bethesda games (`skyrim`, `fallout4`, `fallout3`, `vegas`, `oblivion`, `morrowind`) via `games/profiles.json` and `translator/game_profiles.py`.
 
 ## Boundaries
-- **`translator/core/`** — game-independent SQLite store, versioned migrations, classifier, view renderer, state machine, reliability/doctor, CLI protocol, domain models, workspace layout resolver.
-- **`translator/profile/`** — game-specific `GLOSSARY_PROFILE`, GRUP priority order, series rules, Russian category labels.
-- **Verification:** `tests/test_shared_contract.py` runs two levels:
-  1. Local SHA-256 integrity against `translator/core/manifest.json` (no sibling repos required).
-  2. Cross-repo parity of `core_version` and all 24 shared modules across all 6 sibling repos.
+- **`translator/game_profiles.py`** — canonical `GameProfile`, alias resolution (`canonicalize_game_id()`), and scoped runtime application (`scoped_game_profile()`).
+- **`translator/service.py`**, **`translator/worker.py`**, **`translator/mcp_server.py`** — read-only inspection, single-PID persistent JSONL worker, and local MCP stdio server (`bmt_*` tools).
+- **`translator/state.py`** — transactional SQLite project state (`schema_version: 4`, including `worker_ops` idempotency journal).
+- **`data/<game>/BDD_*.xml.gz`** — bundled compressed reference databases for all 6 games (auto-indexed into local gitignored `data/<game>/bdd.sqlite` on first use).
+- **`references/<game>.md`** — concise per-game rule cards loaded only for the selected game.
+- **Verification:** `python -m unittest discover -s tests -q`.

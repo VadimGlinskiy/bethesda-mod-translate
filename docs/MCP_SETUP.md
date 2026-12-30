@@ -9,16 +9,14 @@
 [mcp_servers.bethesda_mod_translate]
 command = "python"
 args = [
-  "D:\\Projects\\skills\\bethesda-mod-translate\\bethesda_translate.py",
+  "<path_to_repo>\\bethesda_translate.py",
   "mcp",
   "--stdio",
   "--allowed-root",
-  "D:\\Projects\\ESP",
-  "--allowed-root",
-  "D:\\Projects\\skills\\bethesda-mod-translate\\work",
+  "<path_to_xml_dir>",
 ]
 ```
-*(Если папки `work/` лежат отдельно от каталога с XML, добавляйте второй `--allowed-root` — без него MCP отклонит обращение к рабочей папке. Для portable EXE замените `command` на `D:\\Projects\\skills\\bethesda-mod-translate\\dist\\bethesda-translate\\bethesda-translate.exe` и уберите путь к `.py` из `args`.)*
+*(Каталог `<repo>\work` добавляется в `allowed_roots` автоматически. Если рабочие папки лежат отдельно, добавьте второй `--allowed-root "<path_to_work>"`. Для portable EXE замените `command` на `<path_to_repo>\dist\bethesda-translate\bethesda-translate.exe` и уберите путь к `.py` из `args`.)*
 
 ### Универсальный JSON (`mcpServers`)
 ```json
@@ -27,13 +25,11 @@ args = [
     "bethesda-mod-translate": {
       "command": "python",
       "args": [
-        "D:\\Projects\\skills\\bethesda-mod-translate\\bethesda_translate.py",
+        "<path_to_repo>\\bethesda_translate.py",
         "mcp",
         "--stdio",
         "--allowed-root",
-        "D:\\Projects\\ESP",
-        "--allowed-root",
-        "D:\\Projects\\skills\\bethesda-mod-translate\\work"
+        "<path_to_xml_dir>"
       ]
     }
   }
@@ -42,7 +38,7 @@ args = [
 
 ## 2. Проверка, обновление и удаление
 
-- **Диагностика (без клиента):** `python D:\Projects\skills\bethesda-mod-translate\bethesda_translate.py worker --stdio` (или `tests/test_wm07_mcp.py`). Наличие EXE само по себе **не** означает регистрацию в клиенте — проверяйте наличие инструментов `bmt_*` в текущей сессии.
+- **Диагностика (без клиента):** `python <path_to_repo>\bethesda_translate.py worker --stdio` (или `tests/test_wm07_mcp.py`). Наличие EXE само по себе **не** означает регистрацию в клиенте — проверяйте наличие инструментов `bmt_*` в текущей сессии.
 - **Повторная настройка:** меняйте только секцию `bethesda_mod_translate` / `"bethesda-mod-translate"`, не трогая остальные серверы.
 - **Удаление интеграции:** удалите только секцию конфигурации; папки `--work` и `bdd.sqlite` не затрагиваются.
 
