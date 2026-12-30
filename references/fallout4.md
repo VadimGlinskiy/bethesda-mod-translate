@@ -3,10 +3,9 @@
 - **Кодировка:** UTF-8
 - **Разрешено:** `ё`, `Ё`, `«»`, `—`, `–`, `…`
 - **Запрещено:** нет
-- **BDD:** `D:\Projects\skills\fallout4-mod-translator\data\bdd.sqlite`
-- **Репозиторий-движок:** `D:\Projects\skills\fallout4-mod-translator`
-- **Скрипты:** поля `SCTX` — только для чтения; берегите теги `[pagebreak]`, `%var%`, `<font>`.
+- **BDD:** `data/fallout4/bdd.sqlite` (архив в репо: `data/fallout4/BDD_Fallout4_EN-RU.xml.gz`)
+- **Скрипты:** поля `SCTX` (`INFO`, `PERK`, `QUST`, `REFR`, `SCPT`, `TERM`) — только для чтения; берегите теги `[pagebreak]`, `%var%`, `<font>`.
 - **QA после `finalize`:**
   ```powershell
-  modqa check "<out.xml>" --profile fallout4 --bdd "D:\Projects\skills\fallout4-mod-translator\data\bdd.sqlite" --report json --output "<work>\qa.json" --quiet
+  modqa check "<out.xml>" --profile fallout4 --bdd "<repo>\data\fallout4\bdd.sqlite" --report json --output "<work>\qa.json" --quiet
   ```

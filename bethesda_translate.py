@@ -18,24 +18,6 @@ from typing import Any
 ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 PROFILES_PATH = ROOT / "games" / "profiles.json"
 
-SKIP_FIELDS_BY_GAME: dict[str, list[list[str]]] = {
-    "skyrim": [["INFO", "SCTX"], ["PERK", "SCTX"], ["QUST", "SCTX"], ["REFR", "SCTX"], ["SCPT", "SCTX"], ["TERM", "SCTX"]],
-    "fallout4": [["INFO", "SCTX"], ["PERK", "SCTX"], ["QUST", "SCTX"], ["REFR", "SCTX"], ["SCPT", "SCTX"], ["TERM", "SCTX"]],
-    "fallout3": [["INFO", "SCTX"], ["PERK", "SCTX"], ["QUST", "SCTX"], ["REFR", "SCTX"], ["SCPT", "SCTX"], ["TERM", "SCTX"]],
-    "vegas": [["INFO", "SCTX"], ["PERK", "SCTX"], ["QUST", "SCTX"], ["REFR", "SCTX"], ["SCPT", "SCTX"], ["TERM", "SCTX"]],
-    "oblivion": [["INFO", "SCTX"], ["QUST", "SCTX"], ["SCPT", "SCTX"], ["SCPT", "SCDA"]],
-    "morrowind": [["INFO", "SCTX"], ["INFO", "BNAM"], ["INFO", "SCVR"]],
-}
-
-_GLYPH_MAP: dict[str, str] = {
-    "skyrim": "ёЁ—–…",
-    "fallout4": "",
-    "fallout3": "«»",
-    "vegas": "",
-    "oblivion": "ёЁ«»—–…",
-    "morrowind": "—–…",
-}
-
 
 def load_profiles() -> dict[str, Any]:
     if str(ROOT) not in sys.path:
@@ -174,7 +156,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if cleaned == ["--info"] or (cleaned and cleaned[0] == "--info"):
         db_path = bdd_override or os.environ.get("BDD_SOURCE", "") or meta["bdd_path"]
-        payload = {"game": gid, **meta, "bdd_effective": db_path, "bdd_exists": Path(db_path).is_file(), "engine_mode": "unified-in-process"}
+        arch_p = Path(meta.get("bdd_archive", "")) if meta.get("bdd_archive") else None
+        bdd_ok = Path(db_path).is_file() or (arch_p is not None and arch_p.is_file())
+        payload = {"game": gid, **meta, "bdd_effective": db_path, "bdd_exists": bdd_ok, "engine_mode": "unified-in-process"}
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 

@@ -3,10 +3,9 @@
 - **Кодировка:** cp1251
 - **Разрешено:** `ё`, `Ё`, `—`, `–`, `…`
 - **Запрещено:** `«»`
-- **BDD:** `D:\Projects\skills\follaut3-mod-translator\data\bdd.sqlite` *(опечатка имени папки на диске сохранена)*
-- **Репозиторий-движок:** `D:\Projects\skills\follaut3-mod-translator`
-- **Скрипты:** поля `SCTX` — только для чтения.
+- **BDD:** `data/fallout3/bdd.sqlite` (архив в репо: `data/fallout3/BDD_Fallout3_EN-RU.xml.gz`)
+- **Скрипты:** поля `SCTX` (`INFO`, `PERK`, `QUST`, `REFR`, `SCPT`, `TERM`) — только для чтения.
 - **QA после `finalize`:**
   ```powershell
-  modqa check "<out.xml>" --profile fallout3 --bdd "D:\Projects\skills\follaut3-mod-translator\data\bdd.sqlite" --report json --output "<work>\qa.json" --quiet
+  modqa check "<out.xml>" --profile fallout3 --bdd "<repo>\data\fallout3\bdd.sqlite" --report json --output "<work>\qa.json" --quiet
   ```
