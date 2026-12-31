@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-31",
+  "python": "3.15.2",
+  "corpus": "oblivion_bdd",
+  "row_count": 51369,
+  "source_db_bytes": 47898624,
+  "idx_lower_exact_5x_ms": 0.54,
+  "like_contains_5x_ms": 331.93,
+  "fts5": {
+    "available": true,
+    "build_ms": 1977.79,
+    "index_size_bytes": 23961600,
+    "index_size_mb": 22.85,
+    "query_5x_ms": 17.44
+  }
+}
