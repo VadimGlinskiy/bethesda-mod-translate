@@ -233,6 +233,36 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"bdd.{gid}: {b['status']} rows={b.get('row_count')}")
         return 0 if res.get("ok") else 1
 
+    if args[0] == "work-discover":
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from translator.setup.install_layout import discover_grouped
+
+        rest = args[1:]
+        root_dir = ""
+        mod_key = ""
+        i = 0
+        while i < len(rest):
+            tok = rest[i]
+            if tok in ("--root", "--dir") and i + 1 < len(rest):
+                root_dir = rest[i + 1]
+                i += 2
+                continue
+            if tok.startswith("--root="):
+                root_dir = tok.split("=", 1)[1]
+            elif tok == "--mod-key" and i + 1 < len(rest):
+                mod_key = rest[i + 1]
+                i += 2
+                continue
+            elif tok.startswith("--mod-key="):
+                mod_key = tok.split("=", 1)[1]
+            i += 1
+        if not root_dir:
+            raise SystemExit("work-discover requires --root <parent_dir>")
+        groups = discover_grouped(root_dir, logical_mod_key=mod_key)
+        print(json.dumps({"root": root_dir, "groups": groups}, ensure_ascii=False, indent=2))
+        return 0
+
     if args[0] == "--list-games":
         if str(ROOT) not in sys.path:
             sys.path.insert(0, str(ROOT))
