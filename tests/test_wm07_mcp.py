@@ -45,6 +45,25 @@ class Wm07McpServerTests(unittest.TestCase):
             )
             assert proc.stdin is not None and proc.stdout is not None
 
+            def _cleanup_proc() -> None:
+                # Close pipes and reap the child on every outcome so the test
+                # does not leak fds (ResourceWarning: unclosed TextIOWrapper).
+                try:
+                    if proc.stdin is not None and not proc.stdin.closed:
+                        proc.stdin.close()
+                except OSError:
+                    pass
+                try:
+                    proc.wait(timeout=5.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5.0)
+                for pipe in (proc.stdout, proc.stderr):
+                    if pipe is not None and not pipe.closed:
+                        pipe.close()
+
+            self.addCleanup(_cleanup_proc)
+
             def rpc(msg: dict) -> dict:
                 proc.stdin.write(json.dumps(msg) + "\n")
                 proc.stdin.flush()

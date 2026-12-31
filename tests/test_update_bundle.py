@@ -24,10 +24,16 @@ def _make_bundle(target: Path, *, version: str, game: str = "bethesda", tamper: 
 
 class TestUpdateBundle(unittest.TestCase):
     def _run(self, *args: str) -> subprocess.CompletedProcess[str]:
+        # Windows PowerShell 5.1 writes localized errors using the OEM/ANSI codepage
+        # (cp866/cp1251 on RU hosts), while Python 3.15+ decodes child output as UTF-8
+        # in UTF-8 mode. errors="replace" keeps the ASCII markers the assertions need
+        # ("SHA-256 mismatch") without a reader-thread UnicodeDecodeError (FIX-01).
         return subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(UPDATE_SCRIPT), *args],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
 
     def test_upgrade_and_rollback_preserve_user_work(self) -> None:
