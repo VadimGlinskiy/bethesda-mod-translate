@@ -1,0 +1,48 @@
+{
+  "task": "SET-17",
+  "date": "2026-12-31T12:37:26Z",
+  "version": "1.0.0",
+  "python": "3.12.10",
+  "zip": "D:\\Projects\\skills\\bethesda-mod-translate\\release\\BethesdaModTranslate-1.0.0.zip",
+  "zip_bytes": 51247518,
+  "zip_sha256": "03b374966b44f127a04cb6cd48db74a704035e6a18c8c3bfb60d3de4f63a7a86",
+  "package_dir": "D:\\Projects\\skills\\bethesda-mod-translate\\release\\BethesdaModTranslate-1.0.0",
+  "assets": {
+    "dirs": [
+      "games",
+      "references",
+      "docs",
+      "contracts"
+    ],
+    "files": [
+      "SKILL.md",
+      "INSTALL.md",
+      "README.md",
+      "LICENSE"
+    ],
+    "bdd_archives": 6,
+    "bdd_sqlite": 0
+  },
+  "bdd_bundled": true,
+  "sqlite_bundled": false,
+  "redistribution_note": "BDD are third-party 1C/Akella/Bethesda localization data; see packaging/REDISTRIBUTION.md",
+  "smoke": {
+    "extract_path_sample": "C:\\Users\\VADIM-~1\\AppData\\Local\\Temp\\set17_7an5w8jv\\Проверка SET17\\пробелы и кириллица\\BethesdaModTranslate-1.0.0\\bethesda-translate",
+    "list_games_returncode": 0,
+    "game_count": 6,
+    "game_ids": [
+      "skyrim",
+      "fallout4",
+      "fallout3",
+      "vegas",
+      "oblivion",
+      "morrowind"
+    ],
+    "mcp": {
+      "server_name": "bethesda-mod-translate",
+      "tool_count": 17,
+      "has_engine_info": true
+    }
+  },
+  "elapsed_s": 15.0
+}

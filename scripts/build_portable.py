@@ -1,0 +1,266 @@
+"""SET-17: build a versioned, self-contained Windows portable package.
+
+Run with the interpreter that has PyInstaller (the project uses Python 3.12):
+
+    py -3.12 scripts/build_portable.py [--version 1.0.0] [--with-sqlite] [--skip-bdd]
+
+Outputs (all build output is git-ignored under release/ and dist/):
+  release/BethesdaModTranslate-<ver>/...            assembled package
+  release/BethesdaModTranslate-<ver>.zip            versioned archive
+  release/SHA256SUMS.txt                            archive checksum
+  reports/set17_portable_build.json                 machine-readable report
+
+The packaged EXE is rebuilt from the current source via build/bethesda-translate.spec.
+Only the six BDD *.xml.gz archives are shipped by default; built bdd.sqlite files
+are optional (--with-sqlite) because they are large and derived. BDD are third-party
+localization data (1C-SoftClub/Akella/Bethesda) — see packaging/REDISTRIBUTION.md.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_NAME = "bethesda-translate"
+PKG_NAME = "BethesdaModTranslate"
+
+ASSET_DIRS = ["games", "references", "docs", "contracts"]
+ASSET_FILES = ["SKILL.md", "INSTALL.md", "README.md", "LICENSE"]
+SKILL_FILES = [
+    "SKILL.md", "INSTALL.md",
+    "references/skyrim.md", "references/fallout4.md", "references/fallout3.md",
+    "references/vegas.md", "references/oblivion.md", "references/morrowind.md",
+    "docs/MCP_SETUP.md", "docs/CLIENTS.md", "docs/INSTALL_LAYOUT.md",
+    "docs/install/README.md", "contracts/mcp_tools.md",
+]
+
+
+def log(msg: str) -> None:
+    print(f"[set17] {msg}", flush=True)
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def read_version() -> str:
+    skill = ROOT / "SKILL.md"
+    for line in skill.read_text(encoding="utf-8").splitlines()[:8]:
+        if line.strip().lower().startswith("version:"):
+            return line.split(":", 1)[1].strip().strip('"').strip("'")
+    return "0.0.0"
+
+
+def run_pyinstaller() -> Path:
+    spec = ROOT / "build" / f"{APP_NAME}.spec"
+    if not spec.is_file():
+        raise SystemExit(f"spec not found: {spec}")
+    log("building EXE with PyInstaller ...")
+    proc = subprocess.run(
+        [sys.executable, "-m", "PyInstaller", str(spec), "--noconfirm"],
+        cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if proc.returncode != 0:
+        sys.stdout.write(proc.stdout[-4000:])
+        sys.stderr.write(proc.stderr[-4000:])
+        raise SystemExit("PyInstaller failed")
+    app_dir = ROOT / "dist" / APP_NAME
+    exe = app_dir / f"{APP_NAME}.exe"
+    if not exe.is_file():
+        raise SystemExit(f"expected EXE missing: {exe}")
+    return app_dir
+
+
+def copy_assets(app_dir: Path, *, with_sqlite: bool, skip_bdd: bool) -> dict:
+    copied = {"dirs": [], "files": [], "bdd_archives": 0, "bdd_sqlite": 0}
+    for d in ASSET_DIRS:
+        src = ROOT / d
+        if src.is_dir():
+            shutil.copytree(src, app_dir / d, dirs_exist_ok=True)
+            copied["dirs"].append(d)
+    for f in ASSET_FILES:
+        src = ROOT / f
+        if src.is_file():
+            shutil.copy2(src, app_dir / f)
+            copied["files"].append(f)
+    if not skip_bdd:
+        data_src = ROOT / "data"
+        for game_dir in sorted(p for p in data_src.iterdir() if p.is_dir()):
+            dst_game = app_dir / "data" / game_dir.name
+            dst_game.mkdir(parents=True, exist_ok=True)
+            for gz in game_dir.glob("*.gz"):
+                shutil.copy2(gz, dst_game / gz.name)
+                copied["bdd_archives"] += 1
+            if with_sqlite:
+                for db in game_dir.glob("bdd.sqlite"):
+                    shutil.copy2(db, dst_game / db.name)
+                    copied["bdd_sqlite"] += 1
+    return copied
+
+
+def stage_package(version: str, app_dir: Path) -> Path:
+    release = ROOT / "release"
+    pkg_root = release / f"{PKG_NAME}-{version}"
+    if pkg_root.exists():
+        shutil.rmtree(pkg_root)
+    pkg_root.mkdir(parents=True)
+    shutil.copytree(app_dir, pkg_root / APP_NAME, dirs_exist_ok=True)
+
+    skill_dst = pkg_root / "skill" / APP_NAME
+    skill_dst.mkdir(parents=True)
+    for rel in SKILL_FILES:
+        src = ROOT / rel
+        if src.is_file():
+            target = skill_dst / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, target)
+
+    for f in ("INSTALL.md", "README.md", "LICENSE"):
+        src = ROOT / f
+        if src.is_file():
+            shutil.copy2(src, pkg_root / f)
+    return pkg_root
+
+
+def make_zip(pkg_root: Path, version: str) -> Path:
+    zip_path = ROOT / "release" / f"{PKG_NAME}-{version}.zip"
+    if zip_path.exists():
+        zip_path.unlink()
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for p in pkg_root.rglob("*"):
+            if p.is_file():
+                zf.write(p, p.relative_to(pkg_root.parent))
+    return zip_path
+
+
+def _mcp_smoke(exe: Path, timeout: float = 40.0) -> dict:
+    proc = subprocess.Popen(
+        [str(exe), "mcp", "--stdio"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, encoding="utf-8", errors="replace",
+    )
+    assert proc.stdin and proc.stdout
+    msgs = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+    ]
+    for m in msgs:
+        proc.stdin.write(json.dumps(m) + "\n")
+        proc.stdin.flush()
+
+    tools: list = []
+    server_name = ""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        line = proc.stdout.readline()
+        if not line:
+            break
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        if msg.get("id") == 1:
+            server_name = (msg.get("result", {}).get("serverInfo", {}) or {}).get("name", "")
+        if msg.get("id") == 2:
+            tools = (msg.get("result", {}) or {}).get("tools", []) or []
+            break
+    try:
+        proc.terminate()
+        proc.wait(timeout=5)
+    except Exception:
+        proc.kill()
+    return {"server_name": server_name, "tool_count": len(tools), "has_engine_info": any(t.get("name") == "bmt_engine_info" for t in tools)}
+
+
+def smoke_from_cyrillic_space_path(zip_path: Path, version: str) -> dict:
+    base = Path(tempfile.mkdtemp(prefix="set17_"))
+    extract_root = base / "Проверка SET17" / "пробелы и кириллица"
+    extract_root.mkdir(parents=True)
+    with zipfile.ZipFile(zip_path) as zf:
+        zf.extractall(extract_root)
+    exe = extract_root / f"{PKG_NAME}-{version}" / APP_NAME / f"{APP_NAME}.exe"
+    if not exe.is_file():
+        raise SystemExit(f"packaged EXE missing after extraction: {exe}")
+
+    list_proc = subprocess.run(
+        [str(exe), "--list-games"], capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=90,
+    )
+    games: list = []
+    if list_proc.returncode == 0:
+        try:
+            games = json.loads(list_proc.stdout).get("games", [])
+        except ValueError:
+            pass
+    mcp = _mcp_smoke(exe)
+    shutil.rmtree(base, ignore_errors=True)
+    return {
+        "extract_path_sample": str(exe.parent),
+        "list_games_returncode": list_proc.returncode,
+        "game_count": len(games),
+        "game_ids": [g.get("game") for g in games],
+        "mcp": mcp,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--version", default=read_version())
+    ap.add_argument("--with-sqlite", action="store_true", help="also copy built data/<game>/bdd.sqlite (large)")
+    ap.add_argument("--skip-bdd", action="store_true", help="do not bundle BDD archives (user supplies their own)")
+    ap.add_argument("--skip-build", action="store_true", help="reuse existing dist/bethesda-translate")
+    args = ap.parse_args()
+
+    started = time.time()
+    app_dir = (ROOT / "dist" / APP_NAME) if args.skip_build else run_pyinstaller()
+    assets = copy_assets(app_dir, with_sqlite=args.with_sqlite, skip_bdd=args.skip_bdd)
+    pkg_root = stage_package(args.version, app_dir)
+    zip_path = make_zip(pkg_root, args.version)
+    zip_sha = sha256_file(zip_path)
+    (ROOT / "release").mkdir(exist_ok=True)
+    sums = ROOT / "release" / "SHA256SUMS.txt"
+    sums.write_text(f"{zip_sha}  {zip_path.name}\n", encoding="utf-8")
+
+    log("running cyrillic+space extraction smoke ...")
+    smoke = smoke_from_cyrillic_space_path(zip_path, args.version)
+
+    report = {
+        "task": "SET-17",
+        "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "version": args.version,
+        "python": sys.version.split()[0],
+        "zip": str(zip_path),
+        "zip_bytes": zip_path.stat().st_size,
+        "zip_sha256": zip_sha,
+        "package_dir": str(pkg_root),
+        "assets": assets,
+        "bdd_bundled": not args.skip_bdd,
+        "sqlite_bundled": args.with_sqlite,
+        "redistribution_note": "BDD are third-party 1C/Akella/Bethesda localization data; see packaging/REDISTRIBUTION.md",
+        "smoke": smoke,
+        "elapsed_s": round(time.time() - started, 1),
+    }
+    report_path = ROOT / "reports" / "set17_portable_build.json"
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    log(json.dumps({"zip": zip_path.name, "MB": round(zip_path.stat().st_size / 1e6, 1),
+                    "games": smoke["game_count"], "mcp_tools": smoke["mcp"]["tool_count"],
+                    "report": str(report_path)}, ensure_ascii=False))
+    ok = smoke["game_count"] == 6 and smoke["mcp"]["tool_count"] >= 17 and smoke["mcp"]["has_engine_info"]
+    return 0 if ok else 3
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

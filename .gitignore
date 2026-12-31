@@ -8,3 +8,4 @@ data/*/bdd.sqlite.tmp
 data/*/bdd.sqlite.*.tmp
 dist/
 build/
+release/
