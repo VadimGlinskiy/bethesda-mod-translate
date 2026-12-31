@@ -1,0 +1,156 @@
+{
+  "task": "TOK-03",
+  "date": "2026-12-31",
+  "python": "3.15.2",
+  "game": "oblivion",
+  "bdd_path": "D:\\Projects\\skills\\bethesda-mod-translate\\data\\oblivion\\bdd.sqlite",
+  "limit": 10,
+  "note": "Sizes are UTF-8 JSON bytes; no ORIGINAL/TRADUIT text is included by design.",
+  "terms": [
+    {
+      "term": "Imperial City",
+      "old": {
+        "rows": 10,
+        "array_bytes": 65267,
+        "result_bytes": 65346,
+        "query_ms": 7.76
+      },
+      "new": {
+        "rows": 10,
+        "array_bytes": 1589,
+        "result_bytes": 1791,
+        "query_ms": 142.38,
+        "candidate_total": 376,
+        "tiers": {
+          "context_exact": 0,
+          "exact": 1,
+          "normalized": 0,
+          "phrase": 375,
+          "substring": 0
+        },
+        "truncated": true,
+        "first_grup": "DIAL",
+        "first_champ": "FULL",
+        "first_tier": "exact"
+      },
+      "exact_entry_bytes": 92,
+      "bdd_total_rows": 51369
+    },
+    {
+      "term": "Spellsword",
+      "old": {
+        "rows": 7,
+        "array_bytes": 2967,
+        "result_bytes": 3043,
+        "query_ms": 63.68
+      },
+      "new": {
+        "rows": 5,
+        "array_bytes": 2990,
+        "result_bytes": 3185,
+        "query_ms": 127.58,
+        "candidate_total": 5,
+        "tiers": {
+          "context_exact": 0,
+          "exact": 1,
+          "normalized": 0,
+          "phrase": 4,
+          "substring": 0
+        },
+        "truncated": false,
+        "first_grup": "CLAS",
+        "first_champ": "FULL",
+        "first_tier": "exact"
+      },
+      "exact_entry_bytes": 75,
+      "bdd_total_rows": 51369
+    },
+    {
+      "term": "Open",
+      "old": {
+        "rows": 10,
+        "array_bytes": 1856,
+        "result_bytes": 1926,
+        "query_ms": 0.96
+      },
+      "new": {
+        "rows": 10,
+        "array_bytes": 1477,
+        "result_bytes": 1672,
+        "query_ms": 154.45,
+        "candidate_total": 423,
+        "tiers": {
+          "context_exact": 0,
+          "exact": 1,
+          "normalized": 0,
+          "phrase": 265,
+          "substring": 157
+        },
+        "truncated": true,
+        "first_grup": "MGEF",
+        "first_champ": "FULL",
+        "first_tier": "exact"
+      },
+      "exact_entry_bytes": 68,
+      "bdd_total_rows": 51369
+    },
+    {
+      "term": "Guard",
+      "old": {
+        "rows": 10,
+        "array_bytes": 1397,
+        "result_bytes": 1468,
+        "query_ms": 0.5
+      },
+      "new": {
+        "rows": 10,
+        "array_bytes": 1292,
+        "result_bytes": 1488,
+        "query_ms": 153.39,
+        "candidate_total": 689,
+        "tiers": {
+          "context_exact": 0,
+          "exact": 6,
+          "normalized": 0,
+          "phrase": 328,
+          "substring": 355
+        },
+        "truncated": true,
+        "first_grup": "BOOK",
+        "first_champ": "FULL",
+        "first_tier": "exact"
+      },
+      "exact_entry_bytes": 71,
+      "bdd_total_rows": 51369
+    },
+    {
+      "term": "Iron",
+      "old": {
+        "rows": 10,
+        "array_bytes": 1679,
+        "result_bytes": 1749,
+        "query_ms": 2.84
+      },
+      "new": {
+        "rows": 10,
+        "array_bytes": 1337,
+        "result_bytes": 1530,
+        "query_ms": 138.46,
+        "candidate_total": 138,
+        "tiers": {
+          "context_exact": 0,
+          "exact": 0,
+          "normalized": 0,
+          "phrase": 93,
+          "substring": 45
+        },
+        "truncated": true,
+        "first_grup": "KEYM",
+        "first_champ": "FULL",
+        "first_tier": "phrase"
+      },
+      "exact_entry_bytes": 0,
+      "bdd_total_rows": 51369
+    }
+  ]
+}

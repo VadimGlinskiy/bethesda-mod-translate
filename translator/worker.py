@@ -524,7 +524,16 @@ class WorkerServer:
             }
         return None
 
-    def _lookup_one(self, sess: Any, query: str, source: str, limit: int) -> dict[str, Any]:
+    def _lookup_one(
+        self,
+        sess: Any,
+        query: str,
+        source: str,
+        limit: int,
+        *,
+        grup: str = "",
+        champ: str = "",
+    ) -> dict[str, Any]:
         query_l = query.strip().lower()
         if not query_l:
             raise WorkerError("bad_request", "query is required")
@@ -558,31 +567,43 @@ class WorkerServer:
                         if len(matches) >= limit:
                             break
 
-        bdd_matches: list[dict[str, str]] = []
+        bdd_matches: list[dict[str, Any]] = []
+        bdd_info: dict[str, Any] | None = None
         if source in ("bdd", "all") and sess.profile is not None and sess.profile.bdd_path:
-            bdd_file = Path(sess.profile.bdd_path)
-            if bdd_file.is_file():
-                import sqlite3
-                uri = bdd_file.resolve().as_uri() + "?mode=ro"
-                try:
-                    conn = sqlite3.connect(uri, uri=True, timeout=2.0)
-                    try:
-                        like = f"%{query_l}%"
-                        rows = conn.execute(
-                            "SELECT grup, champ, orig, trad FROM bdd WHERE orig_lower LIKE ? LIMIT ?",
-                            (like, limit),
-                        ).fetchall()
-                        bdd_matches = [
-                            {"grup": str(r[0] or ""), "champ": str(r[1] or ""), "orig": str(r[2] or ""), "trad": str(r[3] or "")}
-                            for r in rows
-                        ]
-                    finally:
-                        conn.close()
-                except sqlite3.Error as exc:
-                    raise WorkerError("internal_error", f"cannot query bdd.sqlite: {exc}") from exc
+            from translator.bdd_store import search_bdd_rows
+
+            bdd_info = search_bdd_rows(
+                sess.profile.bdd_path,
+                query,
+                limit=limit,
+                grup=grup,
+                champ=champ,
+            )
+            if bdd_info.get("status") == "error":
+                raise WorkerError("bdd_read_error", str(bdd_info.get("error") or "cannot query bdd.sqlite"))
+            bdd_matches = list(bdd_info.get("matches") or [])
+
+        bdd_status = bdd_info.get("status") if bdd_info is not None else "unavailable"
+        bdd_meta = None
+        if bdd_info is not None:
+            bdd_meta = {
+                "status": bdd_info.get("status"),
+                "tiers": bdd_info.get("tiers"),
+                "candidate_total": bdd_info.get("candidate_total"),
+                "truncated": bdd_info.get("truncated"),
+                "context": bdd_info.get("context"),
+            }
 
         if source == "bdd":
-            return {"query": query_l, "source": source, "matches": bdd_matches, "total": len(bdd_matches), "truncated": len(bdd_matches) >= limit}
+            return {
+                "query": query_l,
+                "source": source,
+                "matches": bdd_matches,
+                "total": len(bdd_matches),
+                "truncated": bool(bdd_info and bdd_info.get("truncated")),
+                "bdd_status": bdd_status,
+                "bdd": bdd_meta,
+            }
         if source == "all":
             return {
                 "query": query_l,
@@ -591,7 +612,9 @@ class WorkerServer:
                 "total": len(matches),
                 "bdd_matches": bdd_matches,
                 "bdd_total": len(bdd_matches),
-                "truncated": len(matches) >= limit or len(bdd_matches) >= limit,
+                "bdd_status": bdd_status,
+                "bdd": bdd_meta,
+                "truncated": len(matches) >= limit or bool(bdd_info and bdd_info.get("truncated")),
             }
         return {"query": query_l, "matches": matches, "total": len(matches), "truncated": len(matches) >= limit}
 
@@ -607,6 +630,9 @@ class WorkerServer:
         if source not in ("glossary", "bdd", "all"):
             raise WorkerError("bad_request", f"invalid source '{source}'; expected glossary, bdd, or all")
 
+        grup = str(params.get("grup") or params.get("context_grup") or "").strip()
+        champ = str(params.get("champ") or params.get("context_champ") or "").strip()
+
         queries = params.get("queries")
         if isinstance(queries, list):
             cleaned = [str(q).strip() for q in queries if str(q).strip()]
@@ -614,11 +640,14 @@ class WorkerServer:
                 raise WorkerError("bad_request", "queries list is empty")
             if len(cleaned) > 20:
                 raise WorkerError("bad_request", "at most 20 queries per batch")
-            results = [self._lookup_one(sess, q, source, limit) for q in cleaned]
+            results = [
+                self._lookup_one(sess, q, source, limit, grup=grup, champ=champ)
+                for q in cleaned
+            ]
             return {"source": source, "count": len(results), "results": results}
 
         query = str(params.get("query") or "")
-        return self._lookup_one(sess, query, source, limit)
+        return self._lookup_one(sess, query, source, limit, grup=grup, champ=champ)
 
     def _task_submit(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()
