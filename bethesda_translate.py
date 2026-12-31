@@ -128,6 +128,10 @@ def main(argv: list[str] | None = None) -> int:
         all_installed = "--all" in sub
         dry_run = "--dry-run" in sub
         no_probe = "--no-probe" in sub
+        do_repair = "--repair" in sub
+        do_remove = "--remove" in sub
+        do_upgrade = "--upgrade" in sub
+        candidate: str | None = None
         explicit_runtime: str | None = None
         i = 0
         while i < len(sub):
@@ -156,17 +160,37 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             elif tok.startswith("--runtime="):
                 explicit_runtime = tok.split("=", 1)[1]
+            elif tok == "--candidate" and i + 1 < len(sub):
+                candidate = sub[i + 1]
+                i += 2
+                continue
+            elif tok.startswith("--candidate="):
+                candidate = tok.split("=", 1)[1]
             i += 1
-        res = run_setup(
-            ROOT,
+        common = dict(
             profiles=config,
             agents=agents or None,
             all_installed=all_installed,
             allowed_roots=allowed_roots or None,
             dry_run=dry_run,
-            verify_stdio=not no_probe,
             explicit_runtime=explicit_runtime,
         )
+        if do_remove:
+            from translator.setup.lifecycle import run_remove
+            res = run_remove(
+                ROOT,
+                agents=agents or None,
+                all_installed=all_installed,
+                dry_run=dry_run,
+            )
+        elif do_repair:
+            from translator.setup.lifecycle import run_repair
+            res = run_repair(ROOT, verify_stdio=not no_probe, **common)
+        elif do_upgrade:
+            from translator.setup.lifecycle import run_upgrade
+            res = run_upgrade(ROOT, candidate=candidate, verify_stdio=not no_probe, **common)
+        else:
+            res = run_setup(ROOT, verify_stdio=not no_probe, **common)
         if want_json:
             print(json.dumps(res, ensure_ascii=False, indent=2))
         else:

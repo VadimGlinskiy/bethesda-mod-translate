@@ -298,6 +298,142 @@ def update_jsonc_mcp(
     return {"ok": True, "dry_run": False, "changed": changed, "path": str(path), "schema": effective_mode, "server_name": target_key}
 
 
+def _entry_argv(entry: Any) -> list[str]:
+    """Normalize a JSON/TOML MCP server entry to a full argv list (SET-15)."""
+    if isinstance(entry, dict):
+        cmd = entry.get("command")
+        if isinstance(cmd, list):
+            return [str(x) for x in cmd]
+        argv = [str(cmd)] if cmd else []
+        args = entry.get("args")
+        if isinstance(args, list):
+            argv.extend(str(x) for x in args)
+        return argv
+    if isinstance(entry, list):
+        return [str(x) for x in entry]
+    return []
+
+
+def remove_jsonc_mcp(
+    path: Path,
+    *,
+    server_names: list[str],
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Remove owned bethesda MCP entries (current + legacy names) from JSON/JSONC.
+
+    Refuses to rewrite a JSONC file that contains comments, mirroring the
+    upsert safety rule, because a generic JSON re-dump would drop them.
+    """
+    p = Path(path)
+    if not p.is_file():
+        return {"ok": True, "dry_run": dry_run, "changed": False, "path": str(p), "removed": []}
+    raw = p.read_bytes()
+    before_sha = _sha256_bytes(raw)
+    text = raw.decode("utf-8")
+    if re.search(r"(^|[^:])//|/\*", text, re.MULTILINE):
+        return {
+            "ok": False,
+            "error": {"code": "jsonc_comments_present", "message": f"{p} contains JSONC comments; remove the server section manually to preserve them."},
+        }
+    try:
+        data = json.loads(strip_jsonc_comments(text)) if text.strip() else {}
+    except json.JSONDecodeError as exc:
+        return {"ok": False, "error": {"code": "corrupt_json", "message": f"Invalid JSON/JSONC in {p}: {exc}"}}
+    if not isinstance(data, dict):
+        return {"ok": False, "error": {"code": "invalid_root", "message": f"Config root must be an object: {p}"}}
+
+    names = set(server_names)
+    containers: list[dict[str, Any]] = []
+    mcp = data.get("mcp")
+    if isinstance(mcp, dict):
+        containers.append(mcp)
+        servers = mcp.get("servers")
+        if isinstance(servers, dict):
+            containers.append(servers)
+    mcp_servers = data.get("mcpServers")
+    if isinstance(mcp_servers, dict):
+        containers.append(mcp_servers)
+
+    removed: list[str] = []
+    for container in containers:
+        for name in list(container.keys()):
+            if name not in names:
+                continue
+            argv = _entry_argv(container[name])
+            if argv and not _is_owned_command(argv):
+                return {
+                    "ok": False,
+                    "error": {"code": "server_name_conflict", "message": f"Refusing to remove non-owned '{name}' from {p}."},
+                }
+            container.pop(name, None)
+            removed.append(name)
+
+    changed = bool(removed)
+    if dry_run or not changed:
+        return {"ok": True, "dry_run": dry_run, "changed": changed, "path": str(p), "removed": sorted(set(removed))}
+    rendered = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    nl = _detect_newline(text)
+    if nl == "\r\n":
+        rendered = rendered.replace("\n", "\r\n")
+    _atomic_write_text(p, rendered, expected_sha256=before_sha)
+    return {"ok": True, "dry_run": False, "changed": True, "path": str(p), "removed": sorted(set(removed))}
+
+
+def remove_toml_mcp(
+    path: Path,
+    *,
+    server_names: list[str],
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Remove owned [mcp_servers.<name>] sections (current + legacy) from TOML."""
+    p = Path(path)
+    if not p.is_file():
+        return {"ok": True, "dry_run": dry_run, "changed": False, "path": str(p), "removed": []}
+    raw = p.read_bytes()
+    before_sha = _sha256_bytes(raw)
+    text = raw.decode("utf-8")
+    nl = _detect_newline(text)
+
+    removed: list[str] = []
+    updated = text
+    for name in server_names:
+        header_re = re.compile(r"^\[mcp_servers\." + re.escape(name) + r"\]\s*$", re.MULTILINE)
+        match = header_re.search(updated)
+        if not match:
+            continue
+        next_header = re.search(r"^\[[^\]]+\]\s*$", updated[match.end():], re.MULTILINE)
+        end = match.end() + next_header.start() if next_header else len(updated)
+        block = updated[match.start():end]
+        if "bethesda" not in block.lower():
+            return {
+                "ok": False,
+                "error": {"code": "server_name_conflict", "message": f"Refusing to remove non-owned [mcp_servers.{name}] from {p}."},
+            }
+        # Also swallow the newline immediately before the removed header to avoid blank gaps.
+        start = match.start()
+        if start > 0 and updated[start - 1] == "\n":
+            start -= 1
+            if start > 0 and updated[start - 1] == "\r":
+                start -= 1
+        updated = updated[:start] + updated[end:]
+        removed.append(name)
+
+    if not removed:
+        return {"ok": True, "dry_run": dry_run, "changed": False, "path": str(p), "removed": []}
+
+    if tomllib is not None:
+        try:
+            tomllib.loads(updated)
+        except Exception as exc:
+            return {"ok": False, "error": {"code": "invalid_generated_toml", "message": f"Removal would produce invalid TOML: {exc}"}}
+
+    if dry_run:
+        return {"ok": True, "dry_run": True, "changed": True, "path": str(p), "removed": removed}
+    _atomic_write_text(p, updated, expected_sha256=before_sha)
+    return {"ok": True, "dry_run": False, "changed": True, "path": str(p), "removed": removed}
+
+
 class BackupTransaction:
     """Reversible file backup journal bound to one setup operation (SET-05)."""
 

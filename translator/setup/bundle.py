@@ -21,6 +21,20 @@ SKILL_BUNDLE_FILES: tuple[str, ...] = (
 )
 
 _MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)")
+_SKILL_VERSION_RE = re.compile(r'^version:\s*["\']?([^"\'\n#]+)', re.MULTILINE)
+
+
+def read_skill_version(skill_dir: Path) -> str:
+    """Read the semver-ish `version:` field from an installed/source SKILL.md (SET-15)."""
+    skill_md = Path(skill_dir) / "SKILL.md"
+    if not skill_md.is_file():
+        return ""
+    try:
+        head = skill_md.read_text(encoding="utf-8", errors="replace")[:2000]
+    except OSError:
+        return ""
+    match = _SKILL_VERSION_RE.search(head)
+    return match.group(1).strip() if match else ""
 
 
 def find_broken_local_links(skill_dir: Path) -> list[dict[str, str]]:
@@ -102,6 +116,7 @@ def install_skill_bundle(
     engine_meta: dict[str, Any] = {
         "schema_version": 1,
         "name": "bethesda-mod-translate",
+        "skill_version": read_skill_version(src_root),
         "engine_root": str(src_root),
         "engine_command": list(engine_command or []),
         "bundle_files": list(SKILL_BUNDLE_FILES),
