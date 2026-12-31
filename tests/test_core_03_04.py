@@ -68,6 +68,32 @@ class TestCore03VerifyOutput(unittest.TestCase):
             self.assertTrue(res['ok'], res)
             self.assertEqual(res['checked_translations'], 1)
             self.assertEqual(res['errors'], [])
+            self.assertEqual(res['leftover_latin_count'], 0)
+
+    def test_leftover_latin_warning_non_blocking(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            orig = 'Details: ::CORRUPTED:: Password123 [[T0]]<font color="#fff">text</font>'
+            trad = 'Подробности: ::CORRUPTED:: Password123 [[T0]]<font color="#fff">текст</font>'
+            src = _make_xml(tmp / 'src.xml', [(orig, orig)])
+            dst = _make_xml(tmp / 'dst.xml', [(orig, trad)])
+            work = tmp / 'work'
+            out_dir = work / 'out'
+            out_dir.mkdir(parents=True)
+            (out_dir / 'chunk_01.json').write_text(json.dumps({'0': trad}, ensure_ascii=False), encoding='utf-8')
+            manifest = {
+                'source_xml_sha256': hashlib.sha256(src.read_bytes()).hexdigest(),
+                'mod_xml': str(src),
+                'output_xml': str(dst),
+                'output_xml_sha256': hashlib.sha256(dst.read_bytes()).hexdigest(),
+                'total_esps': 1,
+            }
+            (work / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+            res = verify_output(_fake_tool(), work, src, dst)
+            self.assertTrue(res['ok'], res)
+            self.assertEqual(res['errors'], [])
+            self.assertEqual(res['leftover_latin_count'], 1)
+            self.assertEqual(res['leftover_latin_samples'][0]['words'], ['CORRUPTED'])
 
     def test_rejects_out_of_range_key(self) -> None:
         with tempfile.TemporaryDirectory() as td:

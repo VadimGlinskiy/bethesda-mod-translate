@@ -205,6 +205,21 @@ def verify_output(
     if missing_in_xml:
         errors.append(f'{missing_in_xml} translations from out/*.json do not match output_xml')
 
+    leftover_latin_count = 0
+    leftover_latin_samples: list[dict[str, Any]] = []
+    for idx, (se, oe) in enumerate(zip(src_esps, out_esps)):
+        orig_txt = se.findtext('ORIGINAL') or ''
+        trad_txt = oe.findtext('TRADUIT') or ''
+        leftover = _find_leftover_latin(orig_txt, trad_txt)
+        if leftover:
+            leftover_latin_count += 1
+            if len(leftover_latin_samples) < 20:
+                leftover_latin_samples.append({
+                    'idx': idx,
+                    'edid': oe.findtext('EDID') or '',
+                    'words': leftover[:8],
+                })
+
     return {
         'ok': len(errors) == 0,
         'source_xml': str(mod_xml),
@@ -218,8 +233,35 @@ def verify_output(
         'checked_translations': checked_translations,
         'missing_in_xml': missing_in_xml,
         'whitespace_edges': whitespace_edges,
+        'leftover_latin_count': leftover_latin_count,
+        'leftover_latin_samples': leftover_latin_samples,
         'errors': errors,
     }
+
+
+def _find_leftover_latin(original: str, translation: str, *, min_len: int = 5) -> list[str]:
+    """Return standalone ASCII words (>= min_len) kept verbatim inside a Cyrillic translation."""
+    import re
+    if not original or not translation:
+        return []
+    if not re.search(r'[А-Яа-яЁё]', translation):
+        return []
+    marker_re = re.compile(r'\[\[[A-Z]+\d+\]\]|<[^>]+>|\[pagebreak\]|%[A-Za-z0-9_]+|\{[0-9]+\}')
+    word_re = re.compile(rf'(?<![A-Za-zА-Яа-яЁё0-9_/\\])([A-Za-z]{{{min_len},}})(?![A-Za-zА-Яа-яЁё0-9_/\\])')
+    orig_clean = marker_re.sub(' ', original)
+    trad_clean = marker_re.sub(' ', translation)
+    orig_words = {m.group(1).casefold() for m in word_re.finditer(orig_clean)}
+    if not orig_words:
+        return []
+    found: list[str] = []
+    seen: set[str] = set()
+    for m in word_re.finditer(trad_clean):
+        w = m.group(1)
+        wl = w.casefold()
+        if wl in orig_words and wl not in seen:
+            seen.add(wl)
+            found.append(w)
+    return found
 
 def check_entity_qa(original: str, translation: str) -> list[str]:
     """Return lightweight entity QA issue codes without blocking valid batches (T21)."""
