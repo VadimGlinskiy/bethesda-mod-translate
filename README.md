@@ -17,19 +17,21 @@
 <details>
 <summary>Клиенты и ручная установка</summary>
 
-Установщик знает девять клиентов. В таблице указаны идентификаторы для `setup --agent`. Проверку в вашей версии клиента выполняйте после установки.
+Выберите своего клиента и замените путь к XML. Команды выполняются из папки исходников.
 
-| Клиент | Идентификатор |
+| Клиент | Установка навыка и MCP |
 |---|---|
-| Claude Code | `claude-code` |
-| Codex | `codex` |
-| Gemini CLI | `gemini-cli` |
-| OpenCode 1.x и 2.x | `opencode` |
-| Antigravity | `antigravity` |
-| Qwen Code | `qwen-code` |
-| VS Code | `vscode` |
-| GitHub Copilot CLI | `copilot-cli` |
-| Kiro | `kiro` |
+| Claude Code | `python bethesda_translate.py setup --agent claude-code --allowed-root "D:\Mods"` |
+| Codex | `python bethesda_translate.py setup --agent codex --allowed-root "D:\Mods"` |
+| Gemini CLI | `python bethesda_translate.py setup --agent gemini-cli --allowed-root "D:\Mods"` |
+| OpenCode 1.x и 2.x | `python bethesda_translate.py setup --agent opencode --allowed-root "D:\Mods"` |
+| Antigravity | `python bethesda_translate.py setup --agent antigravity --allowed-root "D:\Mods"` |
+| Qwen Code | `python bethesda_translate.py setup --agent qwen-code --allowed-root "D:\Mods"` |
+| VS Code | `python bethesda_translate.py setup --agent vscode --allowed-root "D:\Mods"` |
+| GitHub Copilot CLI | `python bethesda_translate.py setup --agent copilot-cli --allowed-root "D:\Mods"` |
+| Kiro | `python bethesda_translate.py setup --agent kiro --allowed-root "D:\Mods"` |
+
+Если клиент сам управляет MCP или в JSONC есть комментарии, используйте [отдельную установку навыка и регистрацию через клиент](docs/install/README.md#регистрация-через-клиент). Выберите один способ, чтобы не создавать второй сервер.
 
 [Пути и способы переподключения](docs/CLIENTS.md) · [Установка и диагностика](INSTALL.md) · [Ручная регистрация MCP](docs/MCP_SETUP.md)
 

@@ -7,7 +7,9 @@ from typing import Any
 
 from translator.setup.bdd_check import check_all_bdds
 from translator.setup.bundle import install_skill_bundle, verify_skill_bundle
-from translator.setup.config_editor import BackupTransaction, update_jsonc_mcp, update_toml_mcp
+from translator.setup.config_editor import (
+    BackupTransaction, json_server_entry, toml_server_block, update_jsonc_mcp, update_toml_mcp,
+)
 from translator.setup.probe import probe_mcp_stdio
 from translator.setup.registry import (
     detect_clients,
@@ -48,6 +50,18 @@ def _resolve_target_clients(
     return [], det
 
 
+def _manual_configs(cid: str, argv: list[str]) -> dict[str, Any]:
+    """Return isolated fragments, never the user's config or its secrets."""
+    spec = get_client_spec(cid)
+    if spec.config_format == "toml":
+        return {"toml": toml_server_block(spec.server_name, argv[0], argv[1:])}
+    if cid == "opencode":
+        servers = {spec.server_name: json_server_entry("opencode_v2", argv)}
+        return {"v1": {"mcp": servers}, "v2": {"mcp": {"servers": servers}}}
+    key = "servers" if spec.mcp_schema == "vscode_servers" else "mcpServers"
+    return {"json": {key: {spec.server_name: json_server_entry(spec.mcp_schema, argv)}}}
+
+
 def run_setup(
     repo_root: Path,
     *,
@@ -57,6 +71,7 @@ def run_setup(
     allowed_roots: list[str] | None = None,
     dry_run: bool = False,
     verify_stdio: bool = True,
+    skill_only: bool = False,
     explicit_runtime: str | None = None,
     home: Path | None = None,
     cwd: Path | None = None,
@@ -104,6 +119,18 @@ def run_setup(
         # Upgrade an already-detected copy in place instead of creating a duplicate
         # in the client's default root (FIX-02).
         skill_dir = select_skill_install_dir(paths)
+
+        if skill_only:
+            bundle = install_skill_bundle(root, skill_dir, engine_command=list(runtime.command), dry_run=dry_run)
+            ok = bundle["ok"]
+            all_ok = all_ok and ok
+            results[cid] = {
+                "ok": ok, "status": ("dry_run" if dry_run else "skill_installed") if ok else "broken",
+                "config_path": str(cfg_path), "skill_dir": str(skill_dir), "bundle": bundle,
+                "mcp_argv": mcp_argv, "mcp_configs": _manual_configs(cid, mcp_argv),
+                "next_step": "Конфиг MCP не изменён. Добавьте только запись BMT, затем проверьте bmt_engine_info в чате." if ok else str(bundle.get("error")),
+            }
+            continue
 
         tx = BackupTransaction(backups_dir, client=cid)
         if not dry_run:

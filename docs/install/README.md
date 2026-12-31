@@ -27,10 +27,41 @@ python bethesda_translate.py doctor --agent <id>
 
 Переподключите сервер способом из таблицы. В чате вызовите `bmt_engine_info` и проверьте `bmt_doctor` для своей игры. После обновления сравните схему поиска с [контрактом MCP](../../contracts/mcp_tools.md).
 
+## Регистрация через клиент
+
+Обычный `setup` уже устанавливает и навык, и сервер. Следующий вариант нужен, когда MCP настраивается отдельно. Для уже зарегистрированного сервера пропустите добавление. Перед изменением настроек сохраните резервную копию.
+
+В PowerShell из папки актуальных исходников укажите свой клиент и корень XML. Пробный запуск проверяет поддержку флага до записи. Для дополнительного каталога work повторите `--allowed-root` с его путём.
+
+```powershell
+$client = "opencode"
+$options = @("setup", "--agent", $client, "--skill-only", "--allowed-root", "D:\Mods", "--json")
+$plan = python bethesda_translate.py @options --dry-run | ConvertFrom-Json
+if (-not $plan.clients.$client.mcp_configs) { throw "Проверьте версию установщика и параметры запуска" }
+$result = python bethesda_translate.py @options | ConvertFrom-Json
+$entry = $result.clients.$client
+if ($entry.status -ne "skill_installed") { throw "Навык не установлен. Проверьте результат setup" }
+$serverArgs = @($entry.mcp_argv)
+$entry.config_path
+$entry.mcp_configs | ConvertTo-Json -Depth 10
+```
+
+`skill_installed` подтверждает только копирование файлов. В том же окне выполните **одну** команду из таблицы для выбранного клиента. Массив `@serverArgs` содержит абсолютный путь к движку и аргументы stdio.
+
+| Клиент | Регистрация в пользовательском профиле |
+|---|---|
+| [OpenCode 2.x](https://opencode.ai/docs/mcp-servers/) | `opencode mcp add bethesda-mod-translate --global -- @serverArgs` |
+| [Codex](https://developers.openai.com/codex/mcp/) | `codex mcp add bethesda_mod_translate -- @serverArgs` |
+| [Claude Code](https://code.claude.com/docs/en/mcp) | `claude mcp add --scope user --transport stdio bethesda-mod-translate -- @serverArgs` |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | `gemini mcp add --scope user bethesda-mod-translate -- @serverArgs` |
+
+Если версия CLI не поддерживает команду, добавьте только запись сервера в существующую секцию файла `$entry.config_path`. Для OpenCode 1.x с прямой схемой используйте `mcp_configs.v1`, для 2.x — `mcp_configs.v2`. Для Codex выведите `$entry.mcp_configs.toml` как текст. Для VS Code используйте `servers` из `mcp_configs.json`, для Antigravity, Qwen Code, Copilot CLI и Kiro — `mcpServers` из того же поля. Не заменяйте весь файл и не вставляйте обе схемы OpenCode.
+
+Выполните `python bethesda_translate.py doctor --agent $client --json`. Переподключите сервер по таблице выше и вызовите `bmt_engine_info` в чате. Если рабочая папка переопределяет глобальные настройки, проверьте обе области.
+
 ## OpenCode: ветки 1.x и 2.x
 
-- Схема определяется автоматически: наличие `mcp.servers` — v2, иначе v1
-  (запись `mcp.<name>` с `command`-массивом).
+- Проверьте версию через `opencode --version`. Установщик смотрит на структуру файла. Для `mcp.servers` он выбирает v2, для существующих прямых локальных записей `mcp.<name>` — v1. В пустом конфиге используется v2. Для чистого профиля 1.x с прямой схемой выберите `--skill-only` и фрагмент v1.
 - JSONC с комментариями установщик не переписывает (`jsonc_comments_present`):
   добавьте сервер вручную по [MCP_SETUP.md](../MCP_SETUP.md).
 - Навык загружается из `~/.agents/skills/bethesda-mod-translate` (общий корень

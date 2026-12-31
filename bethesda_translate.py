@@ -5,6 +5,7 @@ Usage:
     python bethesda_translate.py --list-games
     python bethesda_translate.py --game skyrim --info
     python bethesda_translate.py setup --list --json
+    python bethesda_translate.py setup --agent codex --skill-only --json
     python bethesda_translate.py setup --agent opencode --allowed-root "D:\\Mods"
     python bethesda_translate.py doctor --agent opencode --json
     python bethesda_translate.py --game fo4 start "<mod.xml>" --work "<work>"
@@ -131,6 +132,11 @@ def main(argv: list[str] | None = None) -> int:
         do_repair = "--repair" in sub
         do_remove = "--remove" in sub
         do_upgrade = "--upgrade" in sub
+        skill_only = "--skill-only" in sub
+        if skill_only and (do_repair or do_remove or do_upgrade):
+            message = "--skill-only cannot be combined with --repair, --remove or --upgrade"
+            print(json.dumps({"ok": False, "error": {"code": "invalid_options", "message": message}}) if want_json else message)
+            return 2
         candidate: str | None = None
         explicit_runtime: str | None = None
         i = 0
@@ -190,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
             from translator.setup.lifecycle import run_upgrade
             res = run_upgrade(ROOT, candidate=candidate, verify_stdio=not no_probe, **common)
         else:
-            res = run_setup(ROOT, verify_stdio=not no_probe, **common)
+            res = run_setup(ROOT, skill_only=skill_only, verify_stdio=not no_probe, **common)
         if want_json:
             print(json.dumps(res, ensure_ascii=False, indent=2))
         else:
@@ -198,6 +204,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[{cid}] status={info.get('status')} config={info.get('config_path')}")
                 if info.get("next_step"):
                     print(f"  next: {info['next_step']}")
+                for label, fragment in info.get("mcp_configs", {}).items():
+                    print(f"  {label}:")
+                    print(fragment if isinstance(fragment, str) else json.dumps(fragment, ensure_ascii=False, indent=2))
             if not res.get("ok") and res.get("error"):
                 print(f"error: {res['error']['code']}: {res['error']['message']}")
         return 0 if res.get("ok") else 1

@@ -124,6 +124,25 @@ def _parse_toml_check(text: str) -> dict[str, Any] | None:
     return tomllib.loads(text)
 
 
+def toml_server_block(server_name: str, command: str, args: list[str], nl: str = "\n") -> str:
+    return nl.join([
+        f"[mcp_servers.{server_name}]",
+        f"command = {_format_toml_value(command)}",
+        f"args = {_format_toml_value(args)}",
+    ]) + nl
+
+
+def json_server_entry(schema: str, argv: list[str]) -> dict[str, Any]:
+    if schema in ("opencode_v1", "opencode_v2"):
+        return {"type": "local", "command": list(argv)}
+    entry = {"command": argv[0], "args": list(argv[1:])}
+    if schema == "vscode_servers":
+        return {"type": "stdio", **entry}
+    if schema == "copilot_json":
+        return {"type": "local", **entry, "tools": ["*"]}
+    return entry
+
+
 def update_toml_mcp(
     path: Path,
     *,
@@ -161,12 +180,7 @@ def update_toml_mcp(
                                 },
                             }
 
-    section_lines = [
-        f"[mcp_servers.{server_name}]",
-        f"command = {_format_toml_value(command)}",
-        f"args = {_format_toml_value(args)}",
-    ]
-    new_block = nl.join(section_lines) + nl
+    new_block = toml_server_block(server_name, command, args, nl)
 
     # Match existing [mcp_servers.<name>] or legacy [mcp_servers.bethesda-mod-translate]
     header_re = re.compile(
@@ -254,7 +268,7 @@ def update_jsonc_mcp(
         container = mcp_block.setdefault("servers", {}) if effective_mode == "opencode_v2" else mcp_block
         if not isinstance(container, dict):
             return {"ok": False, "error": {"code": "invalid_mcp_section", "message": f"'mcp.servers' must be an object in {path}"}}
-        new_entry: dict[str, Any] = {"type": "local", "command": list(command_argv)}
+        new_entry = json_server_entry(effective_mode, command_argv)
         target_key = server_name
         for legacy in LEGACY_SERVER_NAMES:
             if legacy in container:
@@ -272,15 +286,8 @@ def update_jsonc_mcp(
     else:
         # SET-18: JSON clients share mcpServers but differ in entry shape;
         # classic VS Code user mcp.json uses a top-level "servers" map.
-        if effective_mode == "vscode_servers":
-            container = data.setdefault("servers", {})
-            new_entry: dict[str, Any] = {"type": "stdio", "command": command_argv[0], "args": list(command_argv[1:])}
-        elif effective_mode == "copilot_json":
-            container = data.setdefault("mcpServers", {})
-            new_entry = {"type": "local", "command": command_argv[0], "args": list(command_argv[1:]), "tools": ["*"]}
-        else:
-            container = data.setdefault("mcpServers", {})
-            new_entry = {"command": command_argv[0], "args": list(command_argv[1:])}
+        container = data.setdefault("servers" if effective_mode == "vscode_servers" else "mcpServers", {})
+        new_entry = json_server_entry(effective_mode, command_argv)
         if not isinstance(container, dict):
             section = "servers" if effective_mode == "vscode_servers" else "mcpServers"
             return {"ok": False, "error": {"code": "invalid_mcp_section", "message": f"'{section}' must be an object in {path}"}}
