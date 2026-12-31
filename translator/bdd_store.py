@@ -188,20 +188,21 @@ def search_bdd_rows(
     limit: int = 10,
     grup: str = "",
     champ: str = "",
+    mode: str = "full",
     fuzzy_scan_cap: int = 1000,
 ) -> dict:
     """Priority-ordered, bounded BDD lookup (TOK-03).
 
-    Priority tiers: context exact (matching GRUP.CHAMP) -> exact in other
-    contexts -> whitespace-normalized exact -> phrase boundary -> substring.
-    The final ``limit`` is applied only after ordering and de-duplication, so a
-    short exact record is never buried under long substring hits.
-
-    The returned ``status`` separates a missing DB (``missing``), a read error
-    (``error``), an empty query (``empty_query``) and a successful lookup with
-    zero rows (``ready`` + empty ``matches``).
+    Modes:
+      - ``auto`` (default): stop after exact/normalized query if exact hits exist (skips LIKE scan).
+      - ``exact``: only exact ``orig_lower = ?`` matches (no normalized/phrase/substring).
+      - ``examples``: exact + bounded phrase/substring usage examples.
+      - ``full``: all tiers up to ``fuzzy_scan_cap``.
     """
     q = (query or "").strip()
+    eff_mode = (mode or "full").strip().lower()
+    if eff_mode not in ("auto", "exact", "examples", "full"):
+        raise ValueError(f"invalid search mode '{mode}'; expected auto, exact, examples, or full")
     try:
         limit = max(1, min(50, int(limit)))
     except (TypeError, ValueError):
@@ -216,8 +217,8 @@ def search_bdd_rows(
     empty_tiers = {"context_exact": 0, "exact": 0, "normalized": 0, "phrase": 0, "substring": 0}
     if not q:
         return {
-            "status": "empty_query", "query": "", "matches": [], "total": 0,
-            "candidate_total": 0, "truncated": False, "limit": limit,
+            "status": "empty_query", "mode": eff_mode, "query": "", "matches": [], "total": 0,
+            "candidate_total": 0, "truncated": False, "scan_capped": False, "limit": limit,
             "tiers": dict(empty_tiers), "context": context,
         }
 
@@ -226,11 +227,16 @@ def search_bdd_rows(
     path = Path(db_path)
     if not path.is_file():
         return {
-            "status": "missing", "query": ql, "matches": [], "total": 0,
-            "candidate_total": 0, "truncated": False, "limit": limit,
+            "status": "missing", "mode": eff_mode, "query": ql, "matches": [], "total": 0,
+            "candidate_total": 0, "truncated": False, "scan_capped": False, "limit": limit,
             "tiers": dict(empty_tiers), "context": context, "db_path": str(path),
         }
 
+    scan_limit = max(100, min(5000, int(fuzzy_scan_cap)))
+    exact_rows: list[tuple] = []
+    normalized_rows: list[tuple] = []
+    fuzzy_rows: list[tuple] = []
+    fuzzy_executed = False
     try:
         conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=2.0)
         try:
@@ -238,26 +244,35 @@ def search_bdd_rows(
                 "SELECT grup, champ, edid, orig, trad FROM bdd WHERE orig_lower = ?",
                 (ql,),
             ).fetchall()
-            normalized_rows = conn.execute(
-                "SELECT grup, champ, edid, orig, trad FROM bdd "
-                "WHERE lower(orig_norm) = ? AND orig_lower <> ?",
-                (qn, ql),
-            ).fetchall()
-            like_pattern = f"%{_escape_like_literal(ql)}%"
-            fuzzy_rows = conn.execute(
-                "SELECT grup, champ, edid, orig, trad FROM bdd "
-                "WHERE orig_lower LIKE ? ESCAPE '\\' LIMIT ?",
-                (like_pattern, max(100, min(5000, int(fuzzy_scan_cap)))),
-            ).fetchall()
+            if eff_mode != "exact":
+                normalized_rows = conn.execute(
+                    "SELECT grup, champ, edid, orig, trad FROM bdd "
+                    "WHERE lower(orig_norm) = ? AND orig_lower <> ?",
+                    (qn, ql),
+                ).fetchall()
+                need_fuzzy = (
+                    eff_mode in ("examples", "full")
+                    or (eff_mode == "auto" and not exact_rows and not normalized_rows)
+                )
+                if need_fuzzy:
+                    fuzzy_executed = True
+                    like_pattern = f"%{_escape_like_literal(ql)}%"
+                    fuzzy_rows = conn.execute(
+                        "SELECT grup, champ, edid, orig, trad FROM bdd "
+                        "WHERE orig_lower LIKE ? ESCAPE '\\' LIMIT ?",
+                        (like_pattern, scan_limit),
+                    ).fetchall()
         finally:
             conn.close()
     except sqlite3.Error as exc:
         return {
-            "status": "error", "query": ql, "matches": [], "total": 0,
-            "candidate_total": 0, "truncated": False, "limit": limit,
+            "status": "error", "mode": eff_mode, "query": ql, "matches": [], "total": 0,
+            "candidate_total": 0, "truncated": False, "scan_capped": False, "limit": limit,
             "tiers": dict(empty_tiers), "context": context,
             "error": f"{type(exc).__name__}: {exc}",
         }
+
+    scan_capped = fuzzy_executed and len(fuzzy_rows) >= scan_limit
 
     def row_key(r: tuple) -> tuple:
         return (str(r[0] or ""), str(r[1] or ""), str(r[3] or ""), str(r[4] or ""))
@@ -324,11 +339,14 @@ def search_bdd_rows(
 
     return {
         "status": "ready",
+        "mode": eff_mode,
         "query": ql,
         "matches": matches,
         "total": len(matches),
         "candidate_total": candidate_total,
-        "truncated": candidate_total > limit,
+        "truncated": candidate_total > limit or scan_capped,
+        "scan_capped": scan_capped,
+        "fuzzy_executed": fuzzy_executed,
         "limit": limit,
         "tiers": tier_counts,
         "context": context,

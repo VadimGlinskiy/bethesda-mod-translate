@@ -86,6 +86,7 @@ TOOLS: list[dict[str, Any]] = [
                 "query": {"type": "string"},
                 "queries": {"type": "array", "items": {"type": "string"}},
                 "source": {"type": "string", "enum": ["glossary", "bdd", "all"]},
+                "mode": {"type": "string", "enum": ["auto", "exact", "examples", "full"]},
                 "limit": {"type": "integer"},
                 "grup": {"type": "string", "description": "Optional BDD GRUP context to rank matching rows first (TOK-03)."},
                 "champ": {"type": "string", "description": "Optional BDD CHAMP context to rank matching rows first (TOK-03)."},

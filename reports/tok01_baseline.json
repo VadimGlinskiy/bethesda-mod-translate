@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-31",
+  "os": "Windows 11 (10.0.26100)",
+  "python": "3.15.2",
+  "live_llm_calls": 0,
+  "client_billed_tokens": null,
+  "mcp_tool_count": 17,
+  "tools_list_bytes": 5321,
+  "total_request_bytes": 1823,
+  "total_response_bytes": 16903,
+  "median_response_bytes": 1410.5,
+  "p95_response_bytes": 5321.0,
+  "median_latency_ms": 32.73,
+  "p95_latency_ms": 952.86,
+  "explain_query_plan_oblivion": {
+    "exact_lower": [
+      "SEARCH bdd USING INDEX idx_lower (orig_lower=?)"
+    ],
+    "normalized": [
+      "SCAN bdd"
+    ],
+    "like_contains": [
+      "SCAN bdd"
+    ]
+  },
+  "calls": [
+    {
+      "call": "initialize",
+      "request_bytes": 175,
+      "response_bytes": 194,
+      "latency_ms": 108.3,
+      "is_error": false
+    },
+    {
+      "call": "tools/list",
+      "request_bytes": 65,
+      "response_bytes": 5321,
+      "latency_ms": 0.19,
+      "is_error": false
+    },
+    {
+      "call": "bmt_engine_info",
+      "request_bytes": 107,
+      "response_bytes": 1003,
+      "latency_ms": 0.86,
+      "is_error": false
+    },
+    {
+      "call": "bmt_doctor",
+      "request_bytes": 120,
+      "response_bytes": 683,
+      "latency_ms": 0.22,
+      "is_error": false
+    },
+    {
+      "call": "bmt_project_open",
+      "request_bytes": 315,
+      "response_bytes": 1881,
+      "latency_ms": 20.12,
+      "is_error": false
+    },
+    {
+      "call": "bmt_progress",
+      "request_bytes": 104,
+      "response_bytes": 1818,
+      "latency_ms": 13.17,
+      "is_error": false
+    },
+    {
+      "call": "bmt_glossary_lookup_exact",
+      "request_bytes": 162,
+      "response_bytes": 706,
+      "latency_ms": 155.35,
+      "is_error": false
+    },
+    {
+      "call": "bmt_task_next",
+      "request_bytes": 140,
+      "response_bytes": 1976,
+      "latency_ms": 952.86,
+      "is_error": false
+    },
+    {
+      "call": "bmt_task_submit",
+      "request_bytes": 340,
+      "response_bytes": 2426,
+      "latency_ms": 616.66,
+      "is_error": false
+    },
+    {
+      "call": "bmt_finalize_dry_run",
+      "request_bytes": 295,
+      "response_bytes": 895,
+      "latency_ms": 45.33,
+      "is_error": false
+    }
+  ]
+}

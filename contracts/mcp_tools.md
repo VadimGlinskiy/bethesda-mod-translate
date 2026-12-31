@@ -1,19 +1,39 @@
-# Compact MCP Tool Contracts (`contracts/mcp_tools.md`, WM-08)
+# MCP Tool Contracts (`contracts/mcp_tools.md`)
 
-One minimal toolset shared across all 6 Bethesda games (`game` is passed explicitly on `bmt_project_open` / `bmt_project_inspect`):
+One shared MCP toolset serves all 6 Bethesda games (`game` is passed explicitly on `bmt_project_start`, `bmt_project_open`, `bmt_project_inspect`, `bmt_estimate`, `bmt_update_preview`). Exact tool count is not hardcoded in compatibility checks (`SET-10` verifies required tool names).
 
-1. `bmt_engine_info` — handshake info, supported games, capabilities.
+## Current Tools (17)
+
+1. `bmt_engine_info` — handshake info, supported games, `default_work_dir`, `existing_work_projects`, capabilities.
 2. `bmt_project_inspect` — read-only discovery (`work_dir`, optional `xml_path`, `game`).
 3. `bmt_project_open` — opens one active project on the session (`work_dir`, `xml_path`, `game`, `read_only`).
-4. `bmt_project_close` — closes active project and invalidates previous `generation`.
-5. `bmt_progress` — compact read-only progress snapshot (cached with external-change invalidation).
-6. `bmt_doctor` — read-only diagnostics (`source_of_truth`, BDD status, stale `*.tmp` files).
-7. `bmt_glossary_lookup` — bounded pointwise lookup (`query`, `limit<=50`), never dumps full glossary.
-8. `bmt_task_next` — issues next task (`pack_scenes`, `inline`, `worker`).
-9. `bmt_task_submit` — accepts inline `response` dict **or** `response_path`, supports `worker`, `op_id` (idempotent replay), and `next=true` (combined submit + next).
-10. `bmt_operation_status` — recovers persisted outcome of `op_id` after disconnect.
-11. `bmt_finalize` — pre-flight validated XML assembly (`xml_path`, `output_path`, `dry_run`).
+4. `bmt_project_start` — prepares/starts a project (supports optional `only` filter) and opens it (`game`, `work_dir`, `xml_path`, `only`, `read_only`).
+5. `bmt_project_close` — closes active project and invalidates previous `generation`.
+6. `bmt_progress` — read-only progress snapshot including per-category statuses (`complete`, `in_progress`, `pending`, `blocked_review`).
+7. `bmt_doctor` — read-only engine diagnostics (`source_of_truth`, BDD status, stale `*.tmp` files).
+8. `bmt_estimate` — read-only volume estimate for a mod XML without starting a project (`game`, `xml_path`).
+9. `bmt_update_preview` — read-only diff preview of a new mod XML against a previous work directory (`game`, `xml_path`, `previous_work`).
+10. `bmt_glossary_lookup` — bounded pointwise or batched (<= 20) lookup in glossary and/or official game BDD (`query`/`queries`, `source`: `glossary|bdd|all`, `mode`: `auto|exact|examples|full`, `limit<=50`).
+11. `bmt_glossary_review` — inspect or approve/resolve glossary term or component decisions (`kind`, `action`, `issue_id`/`component_id`, `translation`, `forms`, `author`, `reason`).
+12. `bmt_review_items` — export pending review items (with inline `items`) or import inline/file review decisions (`action`: `export|import`, `file_path`, `items`).
+13. `bmt_verify_output` — verify `out/*.json` chunks and optional final output XML for the active project (`xml_path`, `output_path`).
+14. `bmt_task_next` — issues next translation task (`pack_scenes`, `inline`, `worker`).
+15. `bmt_task_submit` — submits inline `response` dict **or** `response_path`, supports `worker`, `op_id` (idempotent replay), and `next=true` (combined submit + next).
+16. `bmt_operation_status` — recovers persisted outcome of `op_id` after disconnect.
+17. `bmt_finalize` — pre-flight validated XML assembly (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
 
-## Error separation
+## Payload Delivery Tiers (`TOK-02`)
+
+Every task/lookup separates data into three tiers so nothing critical is ever dropped:
+
+| Category | Tier 1 — Always Required | Tier 2 — Contextual (Budgeted) | Tier 3 — On-Demand (Local Evidence) |
+|---|---|---|---|
+| `entity` | `task_id`, `dispatch_id`, `project_id`, `targets`, `target_meta`, confirmed `terms`/`target_terms`, game rules | short `comm`, duplicate group hints | full BDD usage examples, history |
+| `dialogue` | `targets`, `speaker`, `edid`, confirmed `terms`, scene order, gender/register rules | adjacent lines, short `SCTX` hint | full quest chain, alternate BDD hits |
+| `quest` | `targets`, stage/index metadata, quest title, confirmed `terms` | related quest summary | full stage history, review items |
+| `book` | full target text in ordered parts, HTML/engine markers 1-for-1, confirmed `terms` | title/book reference match | full book comparison snippets |
+| `script` | `SCPT.SCDA` targets verbatim, identifiers/commands/line structure rules (`SCTX` ignored) | short comment context | full surrounding record dump |
+
+## Error Separation
 - JSON-RPC protocol errors: `-32700` (parse), `-32600` (invalid request), `-32601` (method not found), `-32602` (unknown tool).
 - Tool/domain errors: `result.isError: true` with JSON body `{"ok": false, "error": {"code": "...", "message": "..."}}`.

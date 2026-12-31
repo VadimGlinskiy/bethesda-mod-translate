@@ -442,6 +442,9 @@ class WorkerServer:
             if isinstance(nxt, dict):
                 candidates.append(nxt)
             for slot in candidates:
+                # Respect explicit CLI/budget exclusion so we never double-inline oversized tasks (TOK-06).
+                if slot.get("inline_omitted") or slot.get("inline_reason"):
+                    continue
                 if not slot.get("task_payload") and slot.get("task_file"):
                     tf = Path(str(slot["task_file"]))
                     if tf.is_file() and tf.stat().st_size <= 512 * 1024:
@@ -533,6 +536,7 @@ class WorkerServer:
         *,
         grup: str = "",
         champ: str = "",
+        mode: str = "full",
     ) -> dict[str, Any]:
         query_l = query.strip().lower()
         if not query_l:
@@ -578,6 +582,7 @@ class WorkerServer:
                 limit=limit,
                 grup=grup,
                 champ=champ,
+                mode=mode,
             )
             if bdd_info.get("status") == "error":
                 raise WorkerError("bdd_read_error", str(bdd_info.get("error") or "cannot query bdd.sqlite"))
@@ -632,6 +637,9 @@ class WorkerServer:
 
         grup = str(params.get("grup") or params.get("context_grup") or "").strip()
         champ = str(params.get("champ") or params.get("context_champ") or "").strip()
+        mode = str(params.get("mode") or "full").strip().lower()
+        if mode not in ("auto", "exact", "examples", "full"):
+            raise WorkerError("bad_request", f"invalid mode '{mode}'; expected auto, exact, examples, or full")
 
         queries = params.get("queries")
         if isinstance(queries, list):
@@ -641,13 +649,13 @@ class WorkerServer:
             if len(cleaned) > 20:
                 raise WorkerError("bad_request", "at most 20 queries per batch")
             results = [
-                self._lookup_one(sess, q, source, limit, grup=grup, champ=champ)
+                self._lookup_one(sess, q, source, limit, grup=grup, champ=champ, mode=mode)
                 for q in cleaned
             ]
-            return {"source": source, "count": len(results), "results": results}
+            return {"source": source, "mode": mode, "count": len(results), "results": results}
 
         query = str(params.get("query") or "")
-        return self._lookup_one(sess, query, source, limit, grup=grup, champ=champ)
+        return self._lookup_one(sess, query, source, limit, grup=grup, champ=champ, mode=mode)
 
     def _task_submit(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()
