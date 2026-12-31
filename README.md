@@ -301,6 +301,7 @@ python bethesda_translate.py mcp --stdio --allowed-root "D:\Mods"
 - [contracts/mcp_tools.md](contracts/mcp_tools.md) — список инструментов MCP
 - [docs/QUALITY_BOUNDARIES.md](docs/QUALITY_BOUNDARIES.md) — граница проверок BMT и ModQA
 - [docs/RELEASE_1_0.md](docs/RELEASE_1_0.md) — отчёт о готовности 1.0
+- План прямой поддержки ESP/ESM/ESL ведётся в соседнем проекте `bethesda-plugin-core`, файл `PLUGIN_TRANSLATION_TASKS.md`.
 
 ## Тесты
 
