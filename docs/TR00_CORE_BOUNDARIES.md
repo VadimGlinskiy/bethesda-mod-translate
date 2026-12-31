@@ -19,7 +19,7 @@
 | `fallout4` | `fo4`, `f4` | UTF-8 | нет | `INFO/PERK/QUST/REFR/SCPT/TERM.SCTX` | `data/fallout4/bdd.sqlite` | `fallout4` |
 | `fallout3` | `fo3`, `f3` | cp1251 | `«»` | `INFO/PERK/QUST/REFR/SCPT/TERM.SCTX` | `data/fallout3/bdd.sqlite` | `fallout3` |
 | `vegas` | `fnv`, `nv` | cp1251 | нет (в cp1251) | `INFO/PERK/QUST/REFR/SCPT/TERM.SCTX` | `data/vegas/bdd.sqlite` | `vegas` |
-| `oblivion` | `obl`, `tes4` | cp1251 | `ё`, `Ё`, `«»`, `—`, `–`, `…` | `INFO/QUST/SCPT.SCTX`, `SCPT.SCDA` | `data/oblivion/bdd.sqlite` | `oblivion` |
+| `oblivion` | `obl`, `tes4` | cp1251 | `ё`, `Ё`, `«»`, `—`, `–`, `…` | `INFO/QUST/SCPT.SCTX` | `data/oblivion/bdd.sqlite` | `oblivion` |
 | `morrowind` | `mw`, `tes3` | cp1251 | `—`, `–`, `…` | `INFO.SCTX`, `INFO.BNAM`, `INFO.SCVR` | `data/morrowind/bdd.sqlite` | `morrowind` |
 
 ## 3. Источники истины и восстановление

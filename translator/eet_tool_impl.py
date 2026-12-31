@@ -163,7 +163,7 @@ INFO_TEXT_FIELDS = {
     ('INFO', 'FULL'), ('INFO', 'NAM1'), ('INFO', 'RNAM'),
 }
 
-SCRIPT_FIELDS = set()
+SCRIPT_FIELDS = {('SCPT', 'SCDA')}
 def _script_code_unchanged(grup: str, champ: str, original: str, translated: str) -> bool:
     return champ != 'SCTX' or original == translated
 

@@ -20,8 +20,8 @@ SKIP_FIELDS_BY_GAME: dict[str, set[tuple[str, str]]] = {
     "fallout4": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
     "fallout3": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
     "vegas": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
-    "oblivion": {("INFO", "SCTX"), ("QUST", "SCTX"), ("SCPT", "SCTX"), ("SCPT", "SCDA")},
-    "morrowind": {("INFO", "SCTX"), ("INFO", "BNAM"), ("INFO", "SCVR")},
+    "oblivion": {("INFO", "SCTX"), ("QUST", "SCTX"), ("SCPT", "SCTX")},
+    "morrowind": {("INFO", "SCTX"), ("SCPT", "SCTX"), ("INFO", "BNAM"), ("INFO", "SCVR")},
 }
 
 FORBIDDEN_GLYPHS_BY_GAME: dict[str, frozenset[str]] = {

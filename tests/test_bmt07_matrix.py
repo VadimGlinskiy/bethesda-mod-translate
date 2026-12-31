@@ -79,8 +79,8 @@ GAME_CASES: list[dict[str, Any]] = [
         "dial_ru": "Возьми \"Железный ключ\" - ворота открыты.",
         "orig_dial": "Take the Iron Key - the gate is open.",
         "script_grup": "SCPT",
-        "script_champ": "SCDA",
-        "script_val": "4F424C5F53434441",
+        "script_champ": "SCTX",
+        "script_val": "Begin TestScript\nEnd TestScript",
         "has_forbidden": True,
     },
     {

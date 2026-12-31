@@ -38,6 +38,25 @@ class ScriptCodeIntegrityTests(unittest.TestCase):
         for grup in ('INFO', 'PERK', 'QUST', 'REFR', 'SCPT', 'TERM'):
             self.assertIn((grup, 'SCTX'), eet_tool.SKIP_FIELDS)
 
+    def test_scda_is_translatable_and_sctx_is_ignored(self):
+        from translator.game_profiles import SKIP_FIELDS_BY_GAME
+
+        for game, skip_fields in SKIP_FIELDS_BY_GAME.items():
+            self.assertIn(('SCPT', 'SCTX'), skip_fields, game)
+            self.assertNotIn(('SCPT', 'SCDA'), skip_fields, game)
+
+        self.assertIn(('SCPT', 'SCDA'), eet_tool.SCRIPT_FIELDS)
+        element = ET.Element('ESP')
+        for tag, value in (
+            ('GRUP', 'SCPT'),
+            ('CHAMP', 'SCDA'),
+            ('ORIGINAL', 'MessageBox "Hello"'),
+        ):
+            child = ET.SubElement(element, tag)
+            child.text = value
+        errors, _ = eet_tool._validate_record_translation(element, 'MessageBox "Привет"')
+        self.assertNotIn('script_code_changed', errors)
+
 
 if __name__ == '__main__':
     unittest.main()
