@@ -610,6 +610,58 @@ def _kind_for_esp(e) -> str:
     return 'other'
 
 
+def _resync_extended_scope_outputs(work_dir: Path, new_registry: dict) -> dict[str, int]:
+    """Re-bucket validated SQLite translations into out/*.json matching new_registry after --extend-scope."""
+    import sqlite3
+    from collections import defaultdict
+
+    db_path = work_dir / 'state' / 'project.sqlite'
+    if not db_path.is_file():
+        return {'files': 0, 'records': 0, 'skipped_status_fixes': 0}
+
+    idx_to_out: dict[int, tuple[str, str]] = {}
+    for rel, info in (new_registry.get('outputs') or {}).items():
+        chunk = info.get('chunk') or Path(rel).stem
+        for raw_idx in (info.get('expected_indices') or []):
+            idx_to_out[int(raw_idx)] = (rel, chunk)
+
+    con = sqlite3.connect(str(db_path))
+    try:
+        cur = con.cursor()
+        cur.execute("SELECT idx, output_rel, translation FROM records WHERE status = 'validated'")
+        rows = cur.fetchall()
+        buckets: dict[str, dict[str, str]] = defaultdict(dict)
+        updates: list[tuple[str, str, int]] = []
+        skipped_status = 0
+        for idx, old_rel, trad in rows:
+            if old_rel == 'out/status_fixes.json':
+                skipped_status += 1
+                continue
+            target = idx_to_out.get(int(idx))
+            if target is None:
+                raise RuntimeError(
+                    f'ABORTED: --extend-scope cannot map validated record idx={idx} (from {old_rel}) into new output_registry'
+                )
+            rel, chunk = target
+            buckets[rel][str(idx)] = trad
+            updates.append((chunk, rel, int(idx)))
+
+        for rel, data in sorted(buckets.items()):
+            ordered = {str(k): data[str(k)] for k in sorted(int(x) for x in data.keys())}
+            _write_json_atomic(work_dir / rel, ordered)
+
+        if updates:
+            cur.executemany('UPDATE records SET chunk = ?, output_rel = ? WHERE idx = ?', updates)
+            con.commit()
+    finally:
+        con.close()
+
+    total_records = sum(len(d) for d in buckets.values())
+    if total_records:
+        print(f'  Re-bucketed {total_records} validated translation(s) across {len(buckets)} output file(s) (backup: state/backups/pre_extend_scope)')
+    return {'files': len(buckets), 'records': total_records, 'skipped_status_fixes': skipped_status}
+
+
 def cmd_prepare(args):
     from translator.mod_update import logical_mod_stem
     mod_path = Path(args.mod_xml)
@@ -1021,6 +1073,20 @@ def cmd_prepare(args):
             'allow_partial': True,
         }
     output_registry_path = work_dir / 'output_registry.json'
+    if extend_scope:
+        import shutil as _shutil
+        _bak = work_dir / 'state' / 'backups' / 'pre_extend_scope'
+        _bak.mkdir(parents=True, exist_ok=True)
+        for _name in ('manifest.json', 'output_registry.json'):
+            _src = work_dir / _name
+            if _src.is_file():
+                _shutil.copy2(_src, _bak / _name)
+        if out_dir.is_dir():
+            _bak_out = _bak / 'out'
+            if _bak_out.exists():
+                _shutil.rmtree(_bak_out)
+            _shutil.copytree(out_dir, _bak_out)
+        _resync_extended_scope_outputs(work_dir, output_registry)
     _write_json_atomic(output_registry_path, output_registry)
     manifest['output_registry'] = {
         'path': output_registry_path.name,
