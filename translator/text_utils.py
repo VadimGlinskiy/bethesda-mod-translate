@@ -61,7 +61,7 @@ def _xml_text(value: str) -> str:
 
 
 def strip_noisy_comm(comm: str) -> str:
-    """Drop noisy Audio/Meshes lines from COMMENTAIRE, keep Sex/Race/Quest/Emotion/NPC."""
+    """Drop file-path noise while retaining semantic COMMENTAIRE fields."""
     if not comm:
         return ''
     kept = []
@@ -111,28 +111,54 @@ def _dominant_quest(quests: list[str]) -> str:
 
 
 def _compact_meta(comm: str, header_quest: str = '') -> str:
-    """Compress COMMENTAIRE to `Name | F | Race | Anger` (FormID and Quest dropped)."""
+    """Keep the translation-relevant EET COMMENTAIRE fields in a compact, labelled form."""
     d = _parse_comm(comm)
     bits = []
-    npcs = [_clean_comm_value(x) for x in d.get('NPC', [])]
-    npcs = [x for x in npcs if x]
+
+    def values(keys: tuple[str, ...], *, clean: bool = False, limit: int = 120) -> list[str]:
+        found: list[str] = []
+        for key in keys:
+            for raw in d.get(key, []):
+                value = _clean_comm_value(raw) if clean else re.sub(r'\s+', ' ', raw).strip()
+                if value and value not in found:
+                    found.append(value[:limit])
+        return found
+
+    def add_values(label: str, keys: tuple[str, ...], *, clean: bool = False, limit: int = 120, max_items: int = 3) -> None:
+        found = values(keys, clean=clean, limit=limit)
+        if not found:
+            return
+        if len(found) > max_items:
+            shown = found[:max_items]
+            shown.append('and %d more' % (len(found) - max_items))
+        else:
+            shown = found
+        bits.append(label + '=' + ', '.join(shown))
+
+    # Morrowind exports the dialogue speaker under Speaker. TES4/TES5 exports use NPC.
+    add_values('Speaker', ('Speaker',), clean=True, limit=100)
+    npcs = values(('NPC',), clean=True, limit=100)
     if len(npcs) == 1:
-        bits.append(npcs[0])
+        bits.append('NPC=' + npcs[0])
     elif len(npcs) > 1:
-        bits.append('MULTI (%d NPC)' % len(npcs))
+        bits.append('NPC=MULTI (%d)' % len(npcs))
     sex = (d.get('Sex') or [''])[0]
     sx = {'Мужчина': 'M', 'Женщина': 'F', 'Male': 'M', 'Female': 'F'}.get(sex)
     if sx:
-        bits.append(sx)
+        bits.append('Sex=' + sx)
     race = (d.get('Race') or [''])[0]
     if race:
-        bits.append(race)
+        bits.append('Race=' + re.sub(r'\s+', ' ', race).strip()[:100])
+    add_values('Class', ('Class', 'Clas'), clean=True, limit=100, max_items=1)
+    add_values('Faction', ('Faction',), clean=True, limit=100)
     emo = (d.get('EmotionType') or [''])[0]
     if emo:
-        bits.append(emo)
+        bits.append('Emotion=' + re.sub(r'\s+', ' ', emo).strip()[:40])
     q = _short_quest((d.get('Quest') or [''])[0])
     if q and q != _short_quest(header_quest):
-        bits.append('Q:' + q)
+        bits.append('Quest=' + q[:140])
+    add_values('Stage', ('Quest Stage',), limit=32, max_items=1)
+    add_values('Note', ('Comment (NAM2)',), limit=180, max_items=1)
     return ' | '.join(bits)
 
 

@@ -688,6 +688,7 @@ def cmd_prepare(args):
     backup = work_dir / 'orig_backup.xml'
     manifest_path = work_dir / 'manifest.json'
     previous_manifest = {}
+    extend_scope = bool(getattr(args, 'extend_scope', False))
     if manifest_path.exists():
         try:
             previous_manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
@@ -700,7 +701,6 @@ def cmd_prepare(args):
         if prev_mod and Path(prev_mod).resolve() != mod_path.resolve():
             sys.exit(f'ABORTED: {work_dir} was prepared for {prev_mod}, not {mod_path}. Use a separate --work dir.')
         # Guard against accidentally wiping/re-bucketing a work/ folder that already has translations
-        extend_scope = bool(getattr(args, 'extend_scope', False))
         if extend_scope:
             prev_kinds = previous_manifest.get('only_kinds')
             new_kinds = _parse_only_kinds(getattr(args, 'only', None))
@@ -726,6 +726,8 @@ def cmd_prepare(args):
                     'Refusing to overwrite chunks/manifest. Use progress/next-task to continue, '
                     'choose a new --work dir, or pass --force.'
                 )
+    elif extend_scope:
+        sys.exit('ABORTED: --extend-scope requires an existing prepared work directory.')
     if not backup.exists():
         shutil.copy2(mod_path, backup)
 
