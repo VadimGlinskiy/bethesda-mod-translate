@@ -35,11 +35,13 @@ Every task/lookup separates data into three tiers so nothing critical is ever dr
 
 | Category | Tier 1 — Always Required | Tier 2 — Contextual (Budgeted) | Tier 3 — On-Demand (Local Evidence) |
 |---|---|---|---|
-| `entity` | `task_id`, `dispatch_id`, `project_id`, `targets`, `target_meta`, confirmed `terms`/`target_terms`, game rules | short `comm`, duplicate group hints | full BDD usage examples, history |
-| `dialogue` | `targets`, `speaker`, `edid`, confirmed `terms`, scene order, gender/register rules | adjacent lines, short `SCTX` hint | full quest chain, alternate BDD hits |
+| `entity` | `task_id`, `dispatch_id`, `project_id`, `targets`, `target_meta`, confirmed `terms`/`target_terms`, game rules | bounded EET metadata, semantic icon, duplicate group hints | full BDD usage examples, history |
+| `dialogue` | `targets`, `speaker`, `edid`, confirmed `terms`, scene order, gender/register rules | nearby lines in both directions, short `SCTX` hint, quest summary | full quest chain, alternate BDD hits |
 | `quest` | `targets`, stage/index metadata, quest title, confirmed `terms` | related quest summary | full stage history, review items |
 | `book` | full target text in ordered parts, HTML/engine markers 1-for-1, confirmed `terms` | title/book reference match | full book comparison snippets |
 | `script` | `SCPT.SCDA` targets verbatim, identifiers/commands/line structure rules (`SCTX` ignored) | short comment context | full surrounding record dump |
+
+For all six game profiles, the task keeps EET `COMMENTAIRE` key/value metadata and short unlabeled details up to 640 characters per record. Audio and mesh paths are omitted. Known numeric EET `ICON` values are converted to short semantic labels. Dialogue context stays inside the same scene and may include up to two lines before and after the current batch, plus up to two already translated lines between target rows. `PERSO`, record IDs, and status values remain available to the engine for their own purposes and are not sent as translation context.
 
 ## Error Separation
 - JSON-RPC protocol errors: `-32700` (parse), `-32600` (invalid request), `-32601` (method not found), `-32602` (unknown tool).

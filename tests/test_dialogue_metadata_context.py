@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from translator.text_utils import _compact_meta, strip_noisy_comm
+from translator.text_utils import _compact_icon_context, _compact_meta, _meaningful_sctx, strip_noisy_comm
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / 'bethesda_translate.py'
@@ -69,9 +69,46 @@ class DialogueMetadataContextTests(unittest.TestCase):
             "NPC : A\nNPC : B\nNPC : C\nNPC : D\nComment (NAM2) : " + long_note
         ))
 
-        self.assertIn("NPC=MULTI (4)", compact)
+        self.assertIn("NPCs=A, B, C, D", compact)
         note = next(bit for bit in compact.split(" | ") if bit.startswith("Note="))
         self.assertLessEqual(len(note.removeprefix("Note=")), 180)
+
+    def test_keywords_unknown_labels_and_unlabelled_details_are_kept(self) -> None:
+        compact = _compact_meta(strip_noisy_comm(
+            "KeyWords : Food, Ingredient\nScript : FOLON_QuestScript\n"
+            "Property : DisplayName\nBook is a Scroll"
+        ))
+
+        self.assertIn("Keywords=Food, Ingredient", compact)
+        self.assertIn("Script=FOLON_QuestScript", compact)
+        self.assertIn("Property=DisplayName", compact)
+        self.assertIn("Detail=Book is a Scroll", compact)
+
+    def test_all_metadata_is_bounded_per_record(self) -> None:
+        comment = strip_noisy_comm("\n".join(f"Field{idx} : " + "x" * 180 for idx in range(12)))
+        compact = _compact_meta(comment)
+
+        self.assertLessEqual(len(compact), 640)
+        self.assertIn("Field0=", compact)
+
+    def test_icon_context_is_decoded_and_redundant_icons_are_omitted(self) -> None:
+        self.assertEqual(_compact_icon_context('301'), 'Light armor')
+        self.assertEqual(_compact_icon_context('1'), 'Male')
+        self.assertEqual(_compact_icon_context('10'), '')
+
+    def test_sctx_keeps_relevant_script_lines_with_a_bounded_window(self) -> None:
+        sctx = "Begin GameMode\nSet QuestStage to 3\nJournal TestQuest 30\n"
+        sctx += "Player.AddItem Gold001 100\nMessageBox this line is shown to the player\n"
+        sctx += "UnrelatedVariable = 9"
+
+        compact = _meaningful_sctx(sctx)
+
+        self.assertIn('Set QuestStage to 3', compact)
+        self.assertIn('Journal TestQuest 30', compact)
+        self.assertIn('Player.AddItem Gold001 100', compact)
+        self.assertIn('MessageBox this line is shown to the player', compact)
+        self.assertNotIn('UnrelatedVariable', compact)
+        self.assertLessEqual(len(compact), 240)
 
     def test_audio_and_mesh_paths_remain_excluded(self) -> None:
         compact = _compact_meta(strip_noisy_comm(
@@ -88,6 +125,8 @@ class DialogueMetadataContextTests(unittest.TestCase):
 Race : Dark Elf
 Class : Scout
 Faction : Fighters Guild</COMMENTAIRE></ESP>
+  <ESP><EDID>TestDialogue</EDID><ID>00000003</ID><GRUP>INFO</GRUP><CHAMP>NAM1</CHAMP><ORIGINAL>Did you bring the letter?</ORIGINAL><TRADUIT></TRADUIT><STATUS>0</STATUS><INDEX>0</INDEX><COMMENTAIRE>Speaker : Guard</COMMENTAIRE></ESP>
+  <ESP><EDID>TestDialogue</EDID><ID>00000004</ID><GRUP>INFO</GRUP><CHAMP>NAM1</CHAMP><ORIGINAL>I have it here.</ORIGINAL><TRADUIT></TRADUIT><STATUS>0</STATUS><INDEX>0</INDEX><COMMENTAIRE>Speaker : Nerevarine</COMMENTAIRE></ESP>
 </DocumentElement>
 '''
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -98,7 +137,7 @@ Faction : Fighters Guild</COMMENTAIRE></ESP>
 
             start = _run_cli('start', str(xml_path), '--work', str(work_dir))
             self.assertEqual(start.returncode, 0, start.stderr)
-            next_task = _run_cli('next-task', '--work', str(work_dir), '--pack-scenes', '--inline')
+            next_task = _run_cli('next-task', '--work', str(work_dir), '--pack-scenes', '--max-rows', '2', '--inline')
             self.assertEqual(next_task.returncode, 0, next_task.stderr)
             response = json.loads(next_task.stdout)
             task_path = Path(response['task_file'])
@@ -110,6 +149,31 @@ Faction : Fighters Guild</COMMENTAIRE></ESP>
         self.assertIn('Race=Dark Elf', speaker)
         self.assertIn('Class=Scout', speaker)
         self.assertIn('Faction=Fighters Guild', speaker)
+        following = [row for row in payload.get('context', []) if row.get('role') == 'following_line']
+        self.assertTrue(following)
+        self.assertIn('Did you bring the letter?', following[0]['orig'])
+
+    def test_record_icon_reaches_an_entity_task(self) -> None:
+        xml = '''<?xml version="1.0" encoding="utf-8"?>
+<DocumentElement>
+  <ESP><EDID>TestArmor</EDID><ID>00000001</ID><GRUP>ARMO</GRUP><CHAMP>FULL</CHAMP><ICON>301</ICON><ORIGINAL>Light cuirass</ORIGINAL><TRADUIT></TRADUIT><STATUS>0</STATUS><INDEX>0</INDEX></ESP>
+</DocumentElement>
+'''
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp = Path(temp_dir)
+            xml_path = temp / 'mod.xml'
+            work_dir = temp / 'work'
+            xml_path.write_text(xml, encoding='utf-8')
+
+            start = _run_cli('start', str(xml_path), '--work', str(work_dir))
+            self.assertEqual(start.returncode, 0, start.stderr)
+            next_task = _run_cli('next-task', '--work', str(work_dir), '--inline')
+            self.assertEqual(next_task.returncode, 0, next_task.stderr)
+            response = json.loads(next_task.stdout)
+            payload = json.loads(Path(response['task_file']).read_text(encoding='utf-8'))
+
+        self.assertEqual(payload['target_meta']['1']['icon'], 'Light armor')
+        self.assertNotIn('speakers', payload)
 
 
 if __name__ == "__main__":

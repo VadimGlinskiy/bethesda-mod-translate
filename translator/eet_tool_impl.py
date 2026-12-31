@@ -41,6 +41,7 @@ from translator.text_utils import (
     _SKYRIM_DROPCAPS,
     _XML_BAD,
     _clean_comm_value,
+    _compact_icon_context,
     _compact_meta,
     _dominant_quest,
     _localize_book_dropcaps,
@@ -808,7 +809,7 @@ def cmd_prepare(args):
             cur_entries.append({
                 'idx': i, 'grup': g, 'champ': c, 'id': e.findtext('ID'), 'edid': ed,
                 'index': e.findtext('INDEX'), 'orig': o, 'trad': e.findtext('TRADUIT') or '',
-                'translate': need_tr, 'comm': comm_clean, 'quest': q
+                'translate': need_tr, 'comm': comm_clean, 'quest': q, 'icon': e.findtext('ICON') or '',
             })
         elif g == 'INFO' and c == 'SCTX' and cur_entries:
             txt = (e.findtext('ORIGINAL') or '').strip()
@@ -995,6 +996,9 @@ def cmd_prepare(args):
                     lines.append(f"{tag}[{x['idx']}] DIAL ({x['edid']}): {x['orig']}")
                 else:
                     meta = _compact_meta(x.get('comm', ''), u['quest'])
+                    icon = _compact_icon_context(x.get('icon', ''))
+                    if icon:
+                        meta = ' | '.join(part for part in (meta, 'Icon=' + icon) if part)
                     sctx = _meaningful_sctx(x.get('sctx', ''))
                     head = ' | '.join(p for p in (meta, ('SCTX: ' + sctx) if sctx else '') if p)
                     lines.append(f"{tag}[{x['idx']}] {head}: {x['orig']}" if head else f"{tag}[{x['idx']}]: {x['orig']}")
@@ -4189,7 +4193,12 @@ def cmd_extract_pronouns(args):
         if not t or not pat.search(t):
             continue
         o = norm_text(e.findtext('ORIGINAL') or '')
-        meta = _compact_meta(strip_noisy_comm(e.findtext('COMMENTAIRE') or ''))
+        meta = _compact_meta(
+            strip_noisy_comm(e.findtext('COMMENTAIRE') or ''),
+        )
+        icon = _compact_icon_context(e.findtext('ICON') or '')
+        if icon:
+            meta = ' | '.join(part for part in (meta, 'Icon=' + icon) if part)
         head = f'[{i}] {g}.{c} ({meta})' if meta else f'[{i}] {g}.{c}'
         lines.append(f'{head}: {norm_text(t)}  ||  ORIG: {o}')
     out_path = work_dir / 'chunks' / 'pronouns.txt'

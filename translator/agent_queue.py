@@ -943,6 +943,65 @@ def _pack_next_batch(
     limit_rows = max(1, max_rows)
     merged = valid_merged or {}
 
+    def dialogue_context_line(idx: int, role: str, scene_edid: str = '') -> dict[str, Any]:
+        esp = esps[idx]
+        entry: dict[str, Any] = {
+            'role': role,
+            'speaker': tool._compact_meta(
+                tool.strip_noisy_comm(esp.findtext('COMMENTAIRE') or ''),
+            ),
+            'orig': esp.findtext('ORIGINAL') or '',
+        }
+        icon = tool._compact_icon_context(esp.findtext('ICON') or '')
+        if icon:
+            entry['icon'] = icon
+        if scene_edid:
+            entry['edid'] = scene_edid
+        if idx in merged:
+            entry['trad'] = merged[idx]
+        sctx = _adjacent_sctx(tool, esps, idx)
+        if sctx:
+            entry['sctx'] = sctx
+        return entry
+
+    def dialogue_neighbors(scene: dict[str, Any], selected_rows: list[int]) -> list[dict[str, Any]]:
+        if not selected_rows:
+            return []
+        rows = scene['rows']
+        row_pos = {idx: pos for pos, idx in enumerate(rows)}
+        selected_set = set(selected_rows)
+        positions = [row_pos[idx] for idx in selected_rows if idx in row_pos]
+        if not positions:
+            return []
+        first_pos, last_pos = min(positions), max(positions)
+        text_rows = [
+            idx for idx in rows
+            if idx not in selected_set
+            and idx != scene['scene_idx']
+            and (esps[idx].findtext('CHAMP') or '') in ('NAM1', 'NAME', 'RNAM', 'FULL')
+        ]
+        prior = [idx for idx in text_rows if row_pos[idx] < first_pos][-2:]
+        following = [idx for idx in text_rows if row_pos[idx] > last_pos][:2]
+        internal = [
+            idx for idx in text_rows
+            if first_pos < row_pos[idx] < last_pos and idx in merged
+        ]
+        if len(internal) > 2:
+            internal = sorted(
+                internal,
+                key=lambda idx: min(abs(row_pos[idx] - pos) for pos in positions),
+            )[:2]
+        internal_set = set(internal)
+        selected_neighbors = set(prior) | internal_set | set(following)
+        ordered = [idx for idx in rows if idx in selected_neighbors]
+        scene_edid = esps[scene['scene_idx']].findtext('EDID') or ''
+        result: list[dict[str, Any]] = []
+        for idx in ordered:
+            pos = row_pos[idx]
+            role = 'previous_line' if pos < first_pos else ('following_line' if pos > last_pos else 'neighbor_line')
+            result.append(dialogue_context_line(idx, role, scene_edid))
+        return result
+
     if unit['kind'] == 'dialogue':
         scene_lookup = _build_dialogue_scene_lookup(esps, set(unit['expected_indices']))
         if pack_scenes:
@@ -997,26 +1056,14 @@ def _pack_next_batch(
             context_rows: list[dict[str, Any]] = []
             selected_set = set(selected)
             seen_headers: set[int] = set()
-            # If the first selected scene is a continuation of a split scene, attach up to 2 previous lines.
+            # Preserve nearby read-only dialogue context when a scene is split across tasks.
             first_scene = scene_lookup.get(selected[0]) if selected else None
             if first_scene is not None and selected[0] in first_scene['rows']:
-                first_pos = first_scene['rows'].index(selected[0])
-                h_idx = first_scene['scene_idx']
-                preceding = [
-                    i for i in first_scene['rows'][:first_pos]
-                    if i != h_idx and (esps[i].findtext('CHAMP') or '') in ('NAM1', 'NAME', 'RNAM', 'FULL')
-                ][-2:]
-                for pidx in preceding:
-                    meta = tool._compact_meta(tool.strip_noisy_comm(esps[pidx].findtext('COMMENTAIRE') or ''))
-                    prev_entry: dict[str, Any] = {
-                        'role': 'previous_line',
-                        'edid': esps[h_idx].findtext('EDID') or '',
-                        'speaker': meta,
-                        'orig': esps[pidx].findtext('ORIGINAL') or '',
-                    }
-                    if pidx in merged:
-                        prev_entry['trad'] = merged[pidx]
-                    context_rows.append(prev_entry)
+                first_scene_rows = [
+                    idx for idx in selected
+                    if (scene_lookup.get(idx) or {}).get('scene_idx') == first_scene['scene_idx']
+                ]
+                context_rows.extend(dialogue_neighbors(first_scene, first_scene_rows))
             for idx in selected:
                 sc = scene_lookup.get(idx)
                 if sc is None:
@@ -1051,7 +1098,7 @@ def _pack_next_batch(
                 used_in += row_in
                 used_out += row_out
 
-            # Build read-only context from THIS scene only: non-target header + up to 2 preceding lines
+            # Build read-only context from THIS scene only, including lines immediately after the batch.
             context_rows: list[dict[str, Any]] = []
             first_pos = scene['rows'].index(selected[0])
             header_idx = scene['scene_idx']
@@ -1062,21 +1109,7 @@ def _pack_next_batch(
                     'orig': esps[header_idx].findtext('ORIGINAL') or '',
                     'trad': merged.get(header_idx) or esps[header_idx].findtext('TRADUIT') or '',
                 })
-            # Up to 2 preceding INFO.NAM1 lines in the same scene
-            preceding = [
-                i for i in scene['rows'][:first_pos]
-                if i != header_idx and (esps[i].findtext('CHAMP') or '') in ('NAM1', 'NAME', 'RNAM', 'FULL')
-            ][-2:]
-            for pidx in preceding:
-                meta = tool._compact_meta(tool.strip_noisy_comm(esps[pidx].findtext('COMMENTAIRE') or ''))
-                prev_entry = {
-                    'role': 'previous_line',
-                    'speaker': meta,
-                    'orig': esps[pidx].findtext('ORIGINAL') or '',
-                }
-                if pidx in merged:
-                    prev_entry['trad'] = merged[pidx]
-                context_rows.append(prev_entry)
+            context_rows.extend(dialogue_neighbors(scene, selected))
             return selected, context_rows
 
     # Flat stage packing (entity, script, quest, book, status_review, manual)
@@ -1719,7 +1752,9 @@ def _issue_next_task(
             grup = esp.findtext('GRUP') or ''
             champ = esp.findtext('CHAMP') or ''
             edid = esp.findtext('EDID') or ''
-            comm = tool._compact_meta(tool.strip_noisy_comm(esp.findtext('COMMENTAIRE') or ''))
+            comm = tool._compact_meta(
+                tool.strip_noisy_comm(esp.findtext('COMMENTAIRE') or ''),
+            )
 
             me: dict[str, Any] = {}
             if grup != default_meta.get('grup'):
@@ -1735,6 +1770,9 @@ def _issue_next_task(
                     speakers_rev[comm] = sp_id
                     speakers_dict[sp_id] = comm
                 me['sp'] = sp_id
+            icon = tool._compact_icon_context(esp.findtext('ICON') or '')
+            if icon:
+                me['icon'] = icon
             if next_unit['kind'] == 'dialogue':
                 sctx = _adjacent_sctx(tool, esps, idx)
                 if sctx:

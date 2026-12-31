@@ -32,8 +32,37 @@ _FORMID_BRACKET = re.compile(r'\s*\[[0-9A-Fa-f]{8}\]')
 _FORMID_PAREN = re.compile(r'\(\[[0-9A-Fa-f]{8}\]')
 _COMM_SUFFIX = re.compile(r'\s*\((?:mod|file)\)\s*', re.I)
 _SCTX_KEEP = re.compile(
-    r'(?i)(setstage|addtopic|additem|removeitem|moddisposition|setav|forcegreet|messagebox|\bsay\b|disposition|reward|gold)'
+    r'(?i)\b(setstage|setobjective\w*|setav|set|addtopic|addnote|additem|removeitem|'
+    r'moddisposition|forcegreet|messagebox|say|disposition|reward|gold|journal|'
+    r'getstage\w*|enable|disable|activate|killactor|startquest|stopquest|completequest)\b'
 )
+_ICON_CONTEXT = {
+    '1': 'Male', '2': 'Female',
+    '10': 'Dialogue', '11': 'Script', '12': 'Key', '13': 'Flower', '14': 'Potion',
+    '15': 'Tree', '16': 'Book', '17': 'Scroll', '18': 'Scroll', '19': 'Terminal',
+    '20': 'Position', '21': 'Explosion', '22': 'Door', '23': 'Torch', '24': 'Chest',
+    '25': 'Ingredients', '26': 'Lockpick', '27': 'Mortar', '28': 'Hammer',
+    '29': 'Robe', '30': 'Belt', '31': 'Skirt', '32': 'Pants', '33': 'Shoes',
+    '34': 'Right glove', '35': 'Left glove', '36': 'Shirt', '37': 'Joker',
+    '38': 'Trophy', '39': 'Water', '40': 'Magazine', '100': 'Ring', '101': 'Amulet',
+    '102': 'Circlet', '201': 'Light greaves', '202': 'Heavy greaves',
+    '300': 'Unarmored armor', '301': 'Light armor', '302': 'Heavy armor',
+    '401': 'Light shield', '402': 'Heavy shield', '500': 'Unarmored helmet',
+    '501': 'Light helmet', '502': 'Heavy helmet', '600': 'Unarmored boots',
+    '601': 'Light boots', '602': 'Heavy boots', '700': 'Unarmored hands',
+    '701': 'Light hands', '702': 'Heavy hands', '1000': 'Bow', '1001': 'Dagger',
+    '1002': 'Mace', '1003': 'Sword', '1004': 'Great sword', '1005': 'Staff',
+    '1006': 'Battle axe', '1007': 'War axe', '1008': 'War hammer',
+    '1009': 'One-handed blade', '1010': 'Two-handed blade', '1011': 'One-handed blunt',
+    '1012': 'Two-handed blunt', '2000': 'Big gun', '2001': 'Energy gun',
+    '2002': 'Melee weapon', '2003': 'Mine', '2004': 'Small gun', '2005': 'Thrown weapon',
+    '2006': 'Unarmed', '2500': 'Power armor', '3000': 'Short blade',
+    '3001': 'Long blade, one hand', '3002': 'Long blade, two hands',
+    '3003': 'Blunt weapon, one hand', '3004': 'Blunt weapon, two hands close',
+    '3005': 'Blunt weapon, two hands wide', '3006': 'Spear, two hands',
+    '3007': 'Axe, one hand', '3008': 'Axe, two hands', '3009': 'Bow',
+    '3010': 'Crossbow', '3011': 'Thrown marksman weapon', '3012': 'Arrow', '3013': 'Bolt',
+}
 
 
 def _localize_book_dropcaps(text: str) -> str:
@@ -69,7 +98,8 @@ def strip_noisy_comm(comm: str) -> str:
         l = line.strip()
         if not l:
             continue
-        if l.startswith(('Audio :', 'Meshes :')):
+        key = re.split(r'\s*:\s*', l, maxsplit=1)[0].strip().casefold()
+        if key.startswith('audio') or 'mesh' in key:
             continue
         kept.append(l)
     return ' | '.join(kept)
@@ -84,7 +114,7 @@ def _clean_comm_value(v: str) -> str:
 
 def _parse_comm(comm: str) -> dict:
     d = {}
-    for part in (comm or '').split(' | '):
+    for part in re.split(r'\s*(?:\||\r?\n)\s*', comm or ''):
         if ' : ' in part:
             k, v = part.split(' : ', 1)
         elif ':' in part:
@@ -110,64 +140,131 @@ def _dominant_quest(quests: list[str]) -> str:
     return min(counts, key=lambda quest: (-counts[quest], quest))
 
 
+def _compact_icon_context(icon: str) -> str:
+    """Map EET's numeric row icon to a short semantic label when it adds context."""
+    raw = re.sub(r'\s+', ' ', str(icon or '')).strip()
+    if not raw or raw in ('-1', '0'):
+        return ''
+    if raw.isdecimal():
+        label = _ICON_CONTEXT.get(raw, '')
+    else:
+        label = raw
+    if label.casefold() in ('unknow', 'unknown', 'empty', 'dialog', 'dialogue', 'script'):
+        return ''
+    return label[:80]
+
+
 def _compact_meta(comm: str, header_quest: str = '') -> str:
-    """Keep the translation-relevant EET COMMENTAIRE fields in a compact, labelled form."""
+    """Pass labelled EET metadata while bounding each target's context size."""
     d = _parse_comm(comm)
     bits = []
+    max_chars = 640
 
-    def values(keys: tuple[str, ...], *, clean: bool = False, limit: int = 120) -> list[str]:
+    def add(label: str, raw: str, *, value_limit: int = 180) -> None:
+        label = re.sub(r'\s+', ' ', label or '').strip()[:36]
+        value = re.sub(r'\s+', ' ', raw or '').strip()
+        if not label or not value:
+            return
+        separator = ' | ' if bits else ''
+        available = max_chars - sum(len(bit) + 3 for bit in bits) - len(separator) - len(label) - 1
+        if available < 4:
+            return
+        limit = min(value_limit, available)
+        if len(value) > limit:
+            value = value[:max(1, limit - 3)].rstrip() + '...'
+        candidate = label + '=' + value
+        if sum(len(bit) + 3 for bit in bits) + len(separator) + len(candidate) <= max_chars:
+            bits.append(candidate)
+
+    by_key: dict[str, list[str]] = {}
+    key_labels: dict[str, str] = {}
+    for key, raw_values in d.items():
+        folded = key.casefold()
+        by_key.setdefault(folded, []).extend(raw_values)
+        key_labels.setdefault(folded, key)
+    consumed: set[str] = set()
+
+    def values(keys: tuple[str, ...], *, clean: bool = False, limit: int = 160) -> list[str]:
         found: list[str] = []
         for key in keys:
-            for raw in d.get(key, []):
+            folded = key.casefold()
+            consumed.add(folded)
+            for raw in by_key.get(folded, []):
                 value = _clean_comm_value(raw) if clean else re.sub(r'\s+', ' ', raw).strip()
                 if value and value not in found:
                     found.append(value[:limit])
         return found
 
-    def add_values(label: str, keys: tuple[str, ...], *, clean: bool = False, limit: int = 120, max_items: int = 3) -> None:
+    def add_values(
+        label: str,
+        keys: tuple[str, ...],
+        *,
+        clean: bool = False,
+        limit: int = 120,
+        max_items: int = 3,
+    ) -> None:
         found = values(keys, clean=clean, limit=limit)
         if not found:
             return
         if len(found) > max_items:
             shown = found[:max_items]
-            shown.append('and %d more' % (len(found) - max_items))
+            shown.append('(+%d more)' % (len(found) - max_items))
         else:
             shown = found
-        bits.append(label + '=' + ', '.join(shown))
+        add(label, ', '.join(shown), value_limit=limit + 40)
 
     # Morrowind exports the dialogue speaker under Speaker. TES4/TES5 exports use NPC.
-    add_values('Speaker', ('Speaker',), clean=True, limit=100)
+    add_values('Speaker', ('Speaker',), clean=True, limit=100, max_items=4)
     npcs = values(('NPC',), clean=True, limit=100)
-    if len(npcs) == 1:
-        bits.append('NPC=' + npcs[0])
-    elif len(npcs) > 1:
-        bits.append('NPC=MULTI (%d)' % len(npcs))
-    sex = (d.get('Sex') or [''])[0]
-    sx = {'Мужчина': 'M', 'Женщина': 'F', 'Male': 'M', 'Female': 'F'}.get(sex)
-    if sx:
-        bits.append('Sex=' + sx)
-    race = (d.get('Race') or [''])[0]
-    if race:
-        bits.append('Race=' + re.sub(r'\s+', ' ', race).strip()[:100])
-    add_values('Class', ('Class', 'Clas'), clean=True, limit=100, max_items=1)
-    add_values('Faction', ('Faction',), clean=True, limit=100)
-    emo = (d.get('EmotionType') or [''])[0]
-    if emo:
-        bits.append('Emotion=' + re.sub(r'\s+', ' ', emo).strip()[:40])
-    q = _short_quest((d.get('Quest') or [''])[0])
+    if npcs:
+        shown_npcs = npcs[:4]
+        if len(npcs) > 4:
+            shown_npcs.append('(+%d more)' % (len(npcs) - 4))
+        add('NPCs' if len(npcs) > 1 else 'NPC', ', '.join(shown_npcs), value_limit=140)
+    sex_values = values(('Sex',), limit=50)
+    if sex_values:
+        sex = sex_values[0]
+        sx = {
+            'мужчина': 'M', 'мужской': 'M', 'male': 'M', 'man': 'M', 'masculine': 'M',
+            'женщина': 'F', 'женский': 'F', 'female': 'F', 'woman': 'F', 'feminine': 'F',
+        }.get(sex.casefold(), sex)
+        add('Sex', sx, value_limit=50)
+    add_values('Race', ('Race',), limit=100, max_items=2)
+    add_values('Class', ('Class', 'Clas'), clean=True, limit=100, max_items=2)
+    add_values('Faction', ('Faction',), clean=True, limit=100, max_items=3)
+    add_values('Emotion', ('EmotionType',), limit=40, max_items=1)
+    quests = values(('Quest',), limit=200)
+    q = _short_quest(quests[0]) if quests else ''
     if q and q != _short_quest(header_quest):
-        bits.append('Quest=' + q[:140])
-    add_values('Stage', ('Quest Stage',), limit=32, max_items=1)
-    add_values('Note', ('Comment (NAM2)',), limit=180, max_items=1)
+        add('Quest', q, value_limit=180)
+    add_values('Stage', ('Quest Stage',), limit=40, max_items=1)
+    add_values('Note', ('Comment (NAM2)',), limit=180, max_items=2)
+    add_values('Keywords', ('KeyWords',), limit=220, max_items=2)
+
+    for key, raw_values in by_key.items():
+        if key in consumed or key.startswith('audio') or 'mesh' in key:
+            continue
+        label = {'comment (nam2)': 'Note', 'keywords': 'Keywords'}.get(key, key_labels.get(key, key))
+        for raw in raw_values:
+            add(label, raw, value_limit=180)
+
+    # EET may append short descriptive lines without a `Key : Value` prefix.
+    parts = re.split(r'\s*(?:\||\r?\n)\s*', comm or '')
+    for part in parts:
+        if ':' in part:
+            continue
+        value = re.sub(r'\s+', ' ', part).strip()
+        if value and not value.casefold().startswith(('audio ', 'meshes ')):
+            add('Detail', value, value_limit=160)
     return ' | '.join(bits)
 
 
 def _meaningful_sctx(sctx: str) -> str:
     if not sctx:
         return ''
-    lines = [l.strip() for l in re.split(r'\s*;\s*', sctx) if l.strip()]
-    keep = [l for l in lines if _SCTX_KEEP.search(l)]
-    return ' ; '.join(keep)[:120]
+    lines = [line.strip() for line in re.split(r'\s*(?:\r?\n|;)\s*', sctx) if line.strip()]
+    keep = [line for line in lines if _SCTX_KEEP.search(line)][:4]
+    return ' ; '.join(keep)[:240]
 
 def is_technical_identifier(text: str) -> bool:
     """Return True for EditorID-like technical tokens (no spaces, underscores or internal CamelCase/digits) (T16)."""
