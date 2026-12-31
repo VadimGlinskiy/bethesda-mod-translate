@@ -119,6 +119,7 @@ class ProjectSession:
     active: bool = True
     profile: GameProfile | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    only_scope: tuple[str, ...] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -133,6 +134,7 @@ class ProjectSession:
             "active": self.active,
             "encoding": self.profile.encoding if self.profile is not None else "",
             "qa_profile": self.profile.qa_profile if self.profile is not None else "",
+            "only_scope": list(self.only_scope) if self.only_scope is not None else None,
         }
 
 
@@ -398,10 +400,19 @@ class ProjectService:
         xml_path: str | Path | None = None,
         game: str = "",
         read_only: bool = True,
+        only: Any = None,
+        only_present: bool = False,
     ) -> ProjectSession:
+        from translator.scope_filter import normalize_only_scope, validate_scope_prepared
+
+        # Validate temporary scope BEFORE closing active session so failure opening B leaves A intact (BMT-13).
+        norm_only = normalize_only_scope(only, present=only_present)
         info = inspect_project(work_dir, xml_path=xml_path, game=game)
         if not info.get("compatible", False):
             raise ValueError(f"Cannot open project ({info.get('stop_reason')}): {info.get('next_action')}")
+        if norm_only is not None:
+            manifest, _ = _read_manifest_ro(Path(work_dir))
+            validate_scope_prepared(manifest, norm_only)
         resolved_game = str(info.get("game") or game)
         # Resolve GameProfile before closing current session so failure opening B leaves A intact (BMT-08).
         profile = build_game_profile(resolved_game)
@@ -419,6 +430,7 @@ class ProjectService:
             active=True,
             profile=profile,
             metadata=info,
+            only_scope=norm_only,
         )
         self.active = session
         return session

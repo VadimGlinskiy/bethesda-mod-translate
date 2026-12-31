@@ -1437,6 +1437,24 @@ def _issue_next_task(
     inline_mode = str(getattr(args, 'inline', 'off') or 'off')
     inline_max_bytes = max(1024, int(getattr(args, 'inline_max_bytes', 8192) or 8192))
 
+    # Temporary category filter (BMT-13): validate before returning open task or reserving anything.
+    from translator.scope_filter import ScopeError, normalize_only_scope, validate_scope_prepared
+    raw_only = getattr(args, 'only', None)
+    only_scope: tuple[str, ...] | None = None
+    if raw_only is not None:
+        try:
+            only_scope = normalize_only_scope(raw_only, present=True)
+            validate_scope_prepared(manifest, only_scope)
+        except ScopeError as ex:
+            return {
+                'schema_version': 2,
+                'state': 'error',
+                'error_code': ex.code,
+                'stop_reason': ex.code,
+                'message': ex.message,
+                **ex.details,
+            }
+
     # Check blockers / reviews first (reusing already-loaded project context!)
     snapshot = build_progress_snapshot(tool, work_dir, loaded=loaded)
     if snapshot['blocked_count'] > 0:
@@ -1458,6 +1476,17 @@ def _issue_next_task(
     project_id = state.get_meta().get('project_id', manifest['source_xml_sha256'][:16])
     open_task = state.get_open_task(worker_id=worker_id)
     if open_task is not None:
+        if only_scope is not None and str(open_task.get('kind') or '') not in only_scope:
+            return {
+                'schema_version': 2,
+                'state': 'conflict',
+                'error_code': 'active_task_scope_conflict',
+                'stop_reason': 'active_task_scope_conflict',
+                'active_task_id': open_task['task_id'],
+                'active_kind': str(open_task.get('kind') or ''),
+                'requested_only': list(only_scope),
+                'next_action': {'action': 'finish_or_resolve_active_task', 'work': str(work_dir), 'task_id': open_task['task_id']},
+            }
         task_path = Path(open_task['task_file'])
         if open_task['source_xml_sha256'] == manifest['source_xml_sha256'] and task_path.is_file():
             key_map = json.loads(open_task['key_map_json'])
@@ -1506,6 +1535,16 @@ def _issue_next_task(
         candidate_units = [u for u in units if u['chunk'] == only_chunk]
         if not candidate_units:
             tool._modern_fail(2, f'ARGUMENT ERROR: unknown chunk {only_chunk!r} in {work_dir}')
+        if only_scope is not None and any(u['kind'] not in only_scope for u in candidate_units):
+            return {
+                'schema_version': 2,
+                'state': 'error',
+                'error_code': 'scope_mismatch',
+                'stop_reason': 'chunk_outside_requested_scope',
+                'requested_chunk': only_chunk,
+                'requested_only': list(only_scope),
+                'next_action': {'action': 'choose_matching_chunk_or_remove_only', 'work': str(work_dir)},
+            }
         if entity_pending and all(u['kind'] not in ('status_review', 'entity') for u in candidate_units):
             return {
                 'schema_version': 2,
@@ -1515,6 +1554,27 @@ def _issue_next_task(
                 'requested_chunk': only_chunk,
                 'next_action': {'action': 'wait', 'work': str(work_dir)},
             }
+    elif only_scope is not None:
+        if entity_pending and 'entity' not in only_scope:
+            ent_rem = sum(
+                1
+                for u in units if u['kind'] == 'entity'
+                for idx in u['expected_indices']
+                if idx not in valid_merged and idx not in review_records
+            )
+            return {
+                'schema_version': 2,
+                'state': 'blocked',
+                'worker_id': worker_id,
+                'stop_reason': 'entity_stage_pending',
+                'entity_remaining': ent_rem,
+                'requested_only': list(only_scope),
+                'next_action': {'action': 'complete_entities_first', 'work': str(work_dir)},
+            }
+        candidate_units = [
+            u for u in units
+            if u['kind'] in only_scope and (not entity_pending or u['kind'] == 'entity')
+        ]
     else:
         candidate_units = [u for u in units if (not entity_pending or u['kind'] in ('status_review', 'entity'))]
 
@@ -1569,10 +1629,25 @@ def _issue_next_task(
                     'stop_reason': 'glossary_review_pending',
                     'next_action': snapshot['next_action'],
                 }
+            if only_scope is not None:
+                outside_remaining = any(
+                    idx not in valid_merged and idx not in review_records
+                    for u in units if u['kind'] not in only_scope
+                    for idx in u['expected_indices']
+                )
+                if outside_remaining:
+                    return {
+                        'schema_version': 2,
+                        'state': 'complete_partial',
+                        'stop_reason': 'requested_scope_complete',
+                        'effective_only': list(only_scope),
+                        'next_action': {'action': 'reopen_without_only_to_continue', 'work': str(work_dir)},
+                    }
             return {
                 'schema_version': 2,
                 'state': 'complete',
                 **({'chunk': only_chunk} if only_chunk else {}),
+                **({'effective_only': list(only_scope)} if only_scope is not None else {}),
                 'next_action': snapshot['next_action'],
             }
 

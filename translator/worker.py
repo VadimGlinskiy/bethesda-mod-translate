@@ -17,7 +17,14 @@ from typing import Any, TextIO
 
 from translator.cache import BoundedLruCache, CacheKey, file_stat_sig
 from translator.game_profiles import scoped_game_profile
-from translator.service import ProjectService, inspect_project
+from translator.scope_filter import (
+    ScopeError,
+    build_scope_summary,
+    narrow_scope,
+    normalize_only_scope,
+    validate_scope_prepared,
+)
+from translator.service import ProjectService, _read_manifest_ro, inspect_project
 from translator.state import ProjectState
 from translator.tok_extra_helpers import NegativeLookupCache
 from translator.tok_helpers import compute_ruleset_id
@@ -174,7 +181,11 @@ class WorkerServer:
                 xml_path=params.get("xml_path") or None,
                 game=str(params.get("game") or ""),
                 read_only=bool(params.get("read_only", True)),
+                only=params.get("only"),
+                only_present="only" in params,
             )
+        except ScopeError as exc:
+            raise WorkerError(exc.code, exc.message) from exc
         except ValueError as exc:
             raise WorkerError("conflict", str(exc)) from exc
         self.cache.clear()
@@ -187,8 +198,19 @@ class WorkerServer:
         self.service.close_project()
         return {"closed": True}
 
-    def _progress(self, _params: dict[str, Any]) -> dict[str, Any]:
+    def _progress(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()
+        call_scope = None
+        if "only" in params:
+            try:
+                call_scope = normalize_only_scope(params.get("only"), present=True)
+                eff_scope = narrow_scope(sess.only_scope, call_scope)
+                manifest, _ = _read_manifest_ro(sess.work_dir)
+                validate_scope_prepared(manifest, eff_scope)
+            except ScopeError as exc:
+                raise WorkerError(exc.code, exc.message) from exc
+        else:
+            eff_scope = sess.only_scope
         key = CacheKey(
             game=sess.game,
             project_id=sess.project_id,
@@ -203,7 +225,14 @@ class WorkerServer:
         if info is None:
             info = inspect_project(sess.work_dir, game=sess.game)
             self.cache.set(key, info)
-        return {"session": sess.to_dict(), "progress": info}
+        out = {"session": sess.to_dict(), "progress": info}
+        if eff_scope is not None:
+            out["scope"] = build_scope_summary(
+                info.get("categories"),
+                requested=call_scope if call_scope is not None else sess.only_scope,
+                effective=eff_scope,
+            )
+        return out
 
     def _doctor(self, params: dict[str, Any]) -> dict[str, Any]:
         game = str(params.get("game") or "")
@@ -470,6 +499,14 @@ class WorkerServer:
             raise WorkerError("conflict", "project is opened read_only; reopen with read_only=false to issue tasks")
         if self.cancel_event.is_set():
             raise WorkerError("conflict", "session is cancelled")
+        try:
+            call_scope = normalize_only_scope(params.get("only"), present="only" in params) if "only" in params else None
+            eff_scope = narrow_scope(sess.only_scope, call_scope)
+            if eff_scope is not None:
+                manifest, _ = _read_manifest_ro(sess.work_dir)
+                validate_scope_prepared(manifest, eff_scope)
+        except ScopeError as exc:
+            raise WorkerError(exc.code, exc.message) from exc
         args = ["next-task", "--work", str(sess.work_dir)]
         if params.get("pack_scenes", True):
             args.append("--pack-scenes")
@@ -477,7 +514,11 @@ class WorkerServer:
             args.append("--inline")
         if params.get("worker"):
             args.extend(["--worker", str(params["worker"])])
+        if eff_scope is not None:
+            args.extend(["--only", ",".join(eff_scope)])
         res = self._invoke_cli(args)
+        if eff_scope is not None and isinstance(res.get("data"), dict):
+            res["data"].setdefault("effective_only", list(eff_scope))
         return self._attach_inline_task_payload(res) if params.get("inline", True) else res
 
     def _ops_ledger_path(self, work_dir: Path) -> Path:
@@ -710,8 +751,13 @@ class WorkerServer:
         worker_id = str(params.get("worker") or "").strip()
         op_id = str(params.get("op_id") or "").strip()
         want_next = bool(params.get("next"))
+        try:
+            call_scope = normalize_only_scope(params.get("only"), present="only" in params) if "only" in params else None
+            eff_scope = narrow_scope(sess.only_scope, call_scope)
+        except ScopeError as exc:
+            raise WorkerError(exc.code, exc.message) from exc
 
-        # Canonical content fingerprint independent of temp file path (BMT-09).
+        # Canonical content fingerprint independent of temp file path (BMT-09, BMT-13 includes scope).
         content_sha = ""
         rp = Path(resp_path)
         if rp.is_file():
@@ -723,7 +769,8 @@ class WorkerServer:
                 ).hexdigest()
             except ValueError:
                 content_sha = hashlib.sha256(raw_bytes).hexdigest()
-        fp_src = f"{task_id}|{worker_id}|{want_next}|{content_sha}"
+        scope_tag = ",".join(eff_scope) if eff_scope is not None else ""
+        fp_src = f"{task_id}|{worker_id}|{want_next}|{scope_tag}|{content_sha}"
         fingerprint = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()
 
         st = ProjectState(sess.work_dir)
@@ -763,6 +810,8 @@ class WorkerServer:
             args.extend(["--worker", worker_id])
         if want_next:
             args.append("--next")
+        if eff_scope is not None:
+            args.extend(["--only", ",".join(eff_scope)])
         try:
             outcome = self._invoke_cli(args)
             if want_next:

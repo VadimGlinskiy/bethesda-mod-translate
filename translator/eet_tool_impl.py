@@ -5173,6 +5173,7 @@ def main():
     progress.add_argument('--work', required=True)
     progress.add_argument('--json', action='store_true', help='emit compact machine-readable JSON status')
     progress.add_argument('--chunk', default=None, help='show details for a single chunk')
+    progress.add_argument('--only', default=None, help='temporary read-only category filter (comma-separated, e.g. book,quest)')
 
     next_task = sub.add_parser('next-task', help='issue the next compact file-based task for an agent')
     next_task.add_argument('--work', required=True)
@@ -5184,6 +5185,7 @@ def main():
     next_task.add_argument('--inline-max-bytes', type=int, default=8192)
     next_task.add_argument('--worker', default=None, help='optional worker ID for parallel subagent leases')
     next_task.add_argument('--chunk', default=None, help='optional chunk name to restrict this worker to')
+    next_task.add_argument('--only', default=None, help='temporary category filter (comma-separated, e.g. book,quest) without modifying manifest')
     next_task.add_argument('--lease-seconds', type=int, default=1800, help='lease TTL in seconds for worker tasks')
     next_task.add_argument('--db', default=str(DEFAULT_DB))
 
@@ -5196,6 +5198,7 @@ def main():
     submit_task.add_argument('--inline-max-bytes', type=int, default=8192)
     submit_task.add_argument('--worker', default=None, help='optional worker ID for parallel subagent leases with --next')
     submit_task.add_argument('--chunk', default=None, help='optional chunk name for this worker with --next')
+    submit_task.add_argument('--only', default=None, help='temporary category filter inherited by --next')
     submit_task.add_argument('--lease-seconds', type=int, default=1800, help='lease TTL in seconds for --next')
     submit_task.add_argument('--db', default=str(DEFAULT_DB))
 

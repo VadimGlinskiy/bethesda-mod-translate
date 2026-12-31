@@ -47,6 +47,7 @@ TOOLS: list[dict[str, Any]] = [
                 "xml_path": {"type": "string"},
                 "game": {"type": "string"},
                 "read_only": {"type": "boolean"},
+                "only": {"type": "array", "items": {"type": "string"}},
             },
         },
     },
@@ -57,8 +58,13 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "bmt_progress",
-        "description": "Read-only status/progress of the active translation project.",
-        "inputSchema": {"type": "object", "properties": {}},
+        "description": "Read-only status/progress of the active translation project (optional temporary only filter).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "only": {"type": "array", "items": {"type": "string"}},
+            },
+        },
     },
     {
         "name": "bmt_doctor",
@@ -74,6 +80,7 @@ TOOLS: list[dict[str, Any]] = [
                 "pack_scenes": {"type": "boolean"},
                 "inline": {"type": "boolean"},
                 "worker": {"type": "string"},
+                "only": {"type": "array", "items": {"type": "string"}},
             },
         },
     },
@@ -186,6 +193,7 @@ TOOLS: list[dict[str, Any]] = [
                 "worker": {"type": "string"},
                 "op_id": {"type": "string"},
                 "next": {"type": "boolean"},
+                "only": {"type": "array", "items": {"type": "string"}},
             },
         },
     },

@@ -6,10 +6,10 @@ One shared MCP toolset serves all 6 Bethesda games (`game` is passed explicitly 
 
 1. `bmt_engine_info` — handshake info, supported games, `default_work_dir`, `existing_work_projects`, capabilities.
 2. `bmt_project_inspect` — read-only discovery (`work_dir`, optional `xml_path`, `game`).
-3. `bmt_project_open` — opens one active project on the session (`work_dir`, `xml_path`, `game`, `read_only`).
+3. `bmt_project_open` — opens one active project on the session (`work_dir`, `xml_path`, `game`, `read_only`, optional temporary `only` filter array).
 4. `bmt_project_start` — prepares/starts a project (supports optional `only` filter) and opens it (`game`, `work_dir`, `xml_path`, `only`, `read_only`).
 5. `bmt_project_close` — closes active project and invalidates previous `generation`.
-6. `bmt_progress` — read-only progress snapshot including per-category statuses (`complete`, `in_progress`, `pending`, `blocked_review`).
+6. `bmt_progress` — read-only progress snapshot including per-category statuses (`complete`, `in_progress`, `pending`, `blocked_review`) and optional temporary `only` summary.
 7. `bmt_doctor` — read-only engine diagnostics (`source_of_truth`, BDD status, stale `*.tmp` files).
 8. `bmt_estimate` — read-only volume estimate for a mod XML without starting a project (`game`, `xml_path`).
 9. `bmt_update_preview` — read-only diff preview of a new mod XML against a previous work directory (`game`, `xml_path`, `previous_work`).
