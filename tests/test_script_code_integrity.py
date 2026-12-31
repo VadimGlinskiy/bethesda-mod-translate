@@ -57,6 +57,16 @@ class ScriptCodeIntegrityTests(unittest.TestCase):
         errors, _ = eet_tool._validate_record_translation(element, 'MessageBox "Привет"')
         self.assertNotIn('script_code_changed', errors)
 
+    def test_script_literal_quotes_and_placeholders(self):
+        from translator.qa_checks import validate_script_literals
+
+        orig = 'Debug.MessageBox("Gold: %.0f for %s")'
+        self.assertEqual(validate_script_literals('SCTX', orig, 'Debug.MessageBox("Золото: %.0f для %s")'), [])
+        self.assertIn('script_unbalanced_quotes', validate_script_literals('SCTX', orig, 'Debug.MessageBox("Золото: %.0f для %s)'))
+        self.assertIn('script_placeholder_mismatch', validate_script_literals('SCTX', orig, 'Debug.MessageBox("Золото: %d")'))
+        self.assertIn('script_placeholder_mismatch', validate_script_literals('SCDA', 'You gained %.0f gold.', 'Вы получили золото.'))
+        self.assertEqual(validate_script_literals('SCDA', 'You gained %.0f gold.', 'Вы получили %.0f золота.'), [])
+
 
 if __name__ == '__main__':
     unittest.main()

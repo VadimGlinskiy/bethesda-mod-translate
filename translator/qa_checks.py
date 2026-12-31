@@ -89,6 +89,45 @@ def _tag_tokens(text: str) -> Counter:
     )
 
 
+_SCRIPT_LITERAL_RE = re.compile(r'"(?:\\.|[^"\\])*"')
+_SCRIPT_COMMENT_RE = re.compile(r';[^\n]*')
+_SCRIPT_PLACEHOLDER_RE = re.compile(r'%(?:\[\d+\])?[-+0 #]*\d*(?:\.\d+)?[bcdeEfFgGiosuxX]|%[A-Za-z0-9_]+')
+
+
+def _count_unescaped_quotes(line: str) -> int:
+    count = 0
+    escaped = False
+    for ch in line:
+        if escaped:
+            escaped = False
+        elif ch == '\\':
+            escaped = True
+        elif ch == '"':
+            count += 1
+    return count
+
+
+def validate_script_literals(champ: str, original: str, text: str) -> list[str]:
+    """Check quote balance and printf/engine placeholders in SCTX/SCDA script fields."""
+    if champ not in ('SCTX', 'SCDA') or not original.strip() or not text.strip():
+        return []
+    errs: list[str] = []
+    if champ == 'SCTX':
+        orig_lines = original.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+        trad_lines = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+        if all(_count_unescaped_quotes(_SCRIPT_COMMENT_RE.sub('', ln)) % 2 == 0 for ln in orig_lines):
+            if any(_count_unescaped_quotes(_SCRIPT_COMMENT_RE.sub('', ln)) % 2 != 0 for ln in trad_lines):
+                errs.append('script_unbalanced_quotes')
+        orig_ph = Counter(ph for lit in _SCRIPT_LITERAL_RE.findall(original) for ph in _SCRIPT_PLACEHOLDER_RE.findall(lit))
+        trad_ph = Counter(ph for lit in _SCRIPT_LITERAL_RE.findall(text) for ph in _SCRIPT_PLACEHOLDER_RE.findall(lit))
+    else:
+        orig_ph = Counter(_SCRIPT_PLACEHOLDER_RE.findall(original))
+        trad_ph = Counter(_SCRIPT_PLACEHOLDER_RE.findall(text))
+    if orig_ph != trad_ph:
+        errs.append('script_placeholder_mismatch')
+    return errs
+
+
 def validate_record_translation(
     element,
     text: str,
@@ -106,6 +145,7 @@ def validate_record_translation(
     original = element.findtext('ORIGINAL') or ''
     if not script_code_unchanged(grup, champ, original, text):
         errors.append('script_code_changed')
+    errors.extend(validate_script_literals(champ, original, text))
     original_refs = re.findall(REF_TOKEN_PATTERN, original)
     if original_refs != re.findall(REF_TOKEN_PATTERN, text):
         errors.append('eet_reference_mismatch')
