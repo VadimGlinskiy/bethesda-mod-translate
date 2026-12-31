@@ -339,10 +339,9 @@ class WorkerServer:
         args.extend(["--work", wd])
         only = params.get("only")
         if isinstance(only, list) and only:
-            for item in only:
-                val = str(item).strip()
-                if val:
-                    args.extend(["--only", val])
+            vals = [str(item).strip() for item in only if str(item).strip()]
+            if vals:
+                args.extend(["--only", ",".join(vals)])
         elif isinstance(only, str) and only.strip():
             args.extend(["--only", only.strip()])
         res = self._invoke_cli_for_game(raw_game, args)
