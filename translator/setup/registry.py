@@ -7,6 +7,39 @@ from pathlib import Path
 from typing import Any
 
 LEGACY_SERVER_NAMES: tuple[str, ...] = ("bethesda_mod_translate", "bethesda-mod-translate")
+SKILL_DIR_NAME = "bethesda-mod-translate"
+
+
+def installed_skill_dirs(paths: dict[str, Any]) -> list[Path]:
+    """All candidate skill roots that currently contain SKILL.md (FIX-02).
+
+    OpenCode scans several global roots (native ``~/.config/opencode/skills`` and
+    compatibility ``~/.claude/skills`` / ``~/.agents/skills``), so checking only the
+    native default produced false ``skill=False`` for a shared ``~/.agents`` install.
+    """
+    roots = paths.get("skill_roots") or [paths.get("skill_dir")]
+    found: list[Path] = []
+    for raw in roots:
+        if raw is None:
+            continue
+        candidate = Path(raw)
+        if (candidate / "SKILL.md").is_file():
+            found.append(candidate)
+    return found
+
+
+def installed_skill_dir(paths: dict[str, Any]) -> Path | None:
+    """First existing skill install, in candidate priority order."""
+    dirs = installed_skill_dirs(paths)
+    return dirs[0] if dirs else None
+
+
+def select_skill_install_dir(paths: dict[str, Any]) -> Path:
+    """Upgrade an existing install in place; otherwise use the client's default root.
+
+    Avoids creating a second copy of the same skill in another scanned directory.
+    """
+    return installed_skill_dir(paths) or Path(paths["skill_dir"])
 
 
 @dataclass(frozen=True)
@@ -24,8 +57,9 @@ class ClientSpec:
         environ = os.environ if env is None else env
         if self.client_id == "opencode":
             xdg = Path(environ.get("XDG_CONFIG_HOME") or (home / ".config"))
-            global_jsonc = xdg / "opencode" / "opencode.jsonc"
-            global_json = xdg / "opencode" / "opencode.json"
+            oc_config_dir = xdg / "opencode"
+            global_jsonc = oc_config_dir / "opencode.jsonc"
+            global_json = oc_config_dir / "opencode.json"
             proj_jsonc = cwd / "opencode.jsonc"
             proj_json = cwd / "opencode.json"
             cfg = (
@@ -34,31 +68,51 @@ class ClientSpec:
                 else global_jsonc if global_jsonc.is_file()
                 else global_json
             )
+            # OpenCode scans native config skills plus Claude/Agents compatibility
+            # roots (global and project). Project roots are checked at cwd only;
+            # full upward walk is left to the client (FIX-02).
+            native_skill_dir = oc_config_dir / "skills" / SKILL_DIR_NAME
+            skill_roots = [
+                home / ".claude" / "skills" / SKILL_DIR_NAME,
+                home / ".agents" / "skills" / SKILL_DIR_NAME,
+                native_skill_dir,
+                oc_config_dir / "skill" / SKILL_DIR_NAME,
+                cwd / ".opencode" / "skills" / SKILL_DIR_NAME,
+                cwd / ".agents" / "skills" / SKILL_DIR_NAME,
+                cwd / ".claude" / "skills" / SKILL_DIR_NAME,
+            ]
             return {
-                "marker_dir": xdg / "opencode",
+                "marker_dir": oc_config_dir,
                 "config_path": cfg,
-                "skill_dir": xdg / "opencode" / "skills" / "bethesda-mod-translate",
+                "skill_dir": native_skill_dir,
+                "skill_roots": skill_roots,
             }
         if self.client_id == "codex":
             codex_home = Path(environ.get("CODEX_HOME") or (home / ".codex"))
+            skill_dir = home / ".agents" / "skills" / SKILL_DIR_NAME
             return {
                 "marker_dir": codex_home,
                 "config_path": codex_home / "config.toml",
-                "skill_dir": home / ".agents" / "skills" / "bethesda-mod-translate",
+                "skill_dir": skill_dir,
+                "skill_roots": [skill_dir],
             }
         if self.client_id == "claude-code":
             claude_home = Path(environ.get("CLAUDE_CONFIG_DIR") or (home / ".claude"))
+            skill_dir = claude_home / "skills" / SKILL_DIR_NAME
             return {
                 "marker_dir": claude_home,
                 "config_path": home / ".claude.json",
-                "skill_dir": claude_home / "skills" / "bethesda-mod-translate",
+                "skill_dir": skill_dir,
+                "skill_roots": [skill_dir],
             }
         if self.client_id == "gemini-cli":
             gemini_home = Path(environ.get("GEMINI_CLI_HOME") or (home / ".gemini"))
+            skill_dir = gemini_home / "skills" / SKILL_DIR_NAME
             return {
                 "marker_dir": gemini_home,
                 "config_path": gemini_home / "settings.json",
-                "skill_dir": gemini_home / "skills" / "bethesda-mod-translate",
+                "skill_dir": skill_dir,
+                "skill_roots": [skill_dir],
             }
         raise ValueError(f"Unknown client_id: {self.client_id}")
 
@@ -140,7 +194,8 @@ def detect_clients(
         paths = spec.resolve_paths(home=h, cwd=c, env=environ)
         marker_exists = paths["marker_dir"].exists()
         config_exists = paths["config_path"].is_file()
-        skill_exists = (paths["skill_dir"] / "SKILL.md").is_file()
+        installed_roots = installed_skill_dirs(paths)
+        skill_exists = bool(installed_roots)
         is_current_hint = any(environ.get(k) for k in spec.env_hints)
         if is_current_hint:
             current_candidates.append(cid)
@@ -158,7 +213,10 @@ def detect_clients(
             "config_path": str(paths["config_path"]),
             "config_exists": config_exists,
             "skill_dir": str(paths["skill_dir"]),
+            "skill_roots": [str(p) for p in paths.get("skill_roots") or [paths["skill_dir"]]],
             "skill_installed": skill_exists,
+            "skill_installed_dir": str(installed_roots[0]) if installed_roots else "",
+            "skill_installed_dirs": [str(p) for p in installed_roots],
             "marker_exists": marker_exists,
             "current_hint": is_current_hint,
         })

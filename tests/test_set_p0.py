@@ -193,6 +193,76 @@ class SetP0Tests(unittest.TestCase):
             self.assertTrue(probe["engine_info_ok"])
             self.assertTrue(probe["doctor_ok"])
 
+    def test_fix02_opencode_detects_shared_agents_root_and_upgrades_in_place(self):
+        profiles = load_profiles_json()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            home = root / "home"
+            cwd = root / "proj"
+            cwd.mkdir(parents=True)
+            env = {"HOME": str(home), "USERPROFILE": str(home)}
+            shared_skill = home / ".agents" / "skills" / "bethesda-mod-translate"
+            native_skill = home / ".config" / "opencode" / "skills" / "bethesda-mod-translate"
+
+            # A complete bundle already exists in the shared ~/.agents root
+            # (the real-machine layout this fix reproduces).
+            installed = install_skill_bundle(
+                REPO_ROOT,
+                shared_skill,
+                engine_command=["python", str(REPO_ROOT / "bethesda_translate.py")],
+            )
+            self.assertTrue(installed["ok"], installed)
+
+            det = detect_clients(home=home, cwd=cwd, env=env)
+            oc = {c["id"]: c for c in det["clients"]}["opencode"]
+            self.assertTrue(oc["skill_installed"])
+            self.assertEqual(Path(oc["skill_installed_dir"]), shared_skill)
+            self.assertIn(str(shared_skill), oc["skill_installed_dirs"])
+            # Default install target stays the native root on a clean machine.
+            self.assertEqual(Path(oc["skill_dir"]), native_skill)
+
+            doc = run_doctor(
+                REPO_ROOT, profiles=profiles, verify_stdio=False,
+                home=home, cwd=cwd, env=env,
+            )
+            oc_doc = doc["clients"]["opencode"]
+            self.assertEqual(oc_doc["skill"]["status"], "ready", oc_doc["skill"])
+            self.assertEqual(Path(oc_doc["skill"]["skill_dir"]), shared_skill)
+            # No MCP config yet -> skill-only state, not registered.
+            self.assertEqual(oc_doc["status"], "skill_installed")
+
+        # Fresh home with only a SKILL.md stub in the shared root: setup must
+        # upgrade that copy in place and must not create a native-root duplicate.
+        with tempfile.TemporaryDirectory() as td2:
+            root2 = Path(td2)
+            home2 = root2 / "home"
+            cwd2 = root2 / "proj"
+            cwd2.mkdir(parents=True)
+            env2 = {"HOME": str(home2), "USERPROFILE": str(home2)}
+            shared2 = home2 / ".agents" / "skills" / "bethesda-mod-translate"
+            shared2.mkdir(parents=True)
+            (shared2 / "SKILL.md").write_text("---\nname: bethesda-mod-translate\n---\n", encoding="utf-8")
+            native2 = home2 / ".config" / "opencode" / "skills" / "bethesda-mod-translate"
+
+            res = run_setup(
+                REPO_ROOT,
+                profiles=profiles,
+                agents=["opencode"],
+                allowed_roots=[str(root2 / "mods")],
+                verify_stdio=False,
+                home=home2,
+                cwd=cwd2,
+                env=env2,
+            )
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(Path(res["clients"]["opencode"]["skill_dir"]), shared2)
+            self.assertTrue((shared2 / "engine.json").is_file())
+            self.assertTrue((shared2 / "references" / "skyrim.md").is_file())
+            self.assertFalse(native2.exists(), "setup created a duplicate skill copy")
+            cfg = home2 / ".config" / "opencode" / "opencode.json"
+            self.assertTrue(cfg.is_file())
+            self.assertIn("bethesda", cfg.read_text(encoding="utf-8").lower())
+
     def test_set11_bdd_statuses(self):
         with tempfile.TemporaryDirectory() as td:
             # missing

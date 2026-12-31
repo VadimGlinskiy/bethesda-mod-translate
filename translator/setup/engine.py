@@ -9,7 +9,12 @@ from translator.setup.bdd_check import check_all_bdds
 from translator.setup.bundle import install_skill_bundle, verify_skill_bundle
 from translator.setup.config_editor import BackupTransaction, update_jsonc_mcp, update_toml_mcp
 from translator.setup.probe import probe_mcp_stdio
-from translator.setup.registry import detect_clients, get_client_spec
+from translator.setup.registry import (
+    detect_clients,
+    get_client_spec,
+    installed_skill_dirs,
+    select_skill_install_dir,
+)
 from translator.setup.runtime import discover_runtime
 
 
@@ -95,7 +100,9 @@ def run_setup(
         spec = get_client_spec(cid)
         paths = spec.resolve_paths(home=h, cwd=c, env=environ)
         cfg_path = paths["config_path"]
-        skill_dir = paths["skill_dir"]
+        # Upgrade an already-detected copy in place instead of creating a duplicate
+        # in the client's default root (FIX-02).
+        skill_dir = select_skill_install_dir(paths)
 
         tx = BackupTransaction(backup_root, client=cid)
         if not dry_run:
@@ -201,7 +208,9 @@ def run_doctor(
     for cid in targets:
         spec = get_client_spec(cid)
         paths = spec.resolve_paths(home=h, cwd=c, env=environ)
-        bundle_info = verify_skill_bundle(paths["skill_dir"])
+        installed_dirs = installed_skill_dirs(paths)
+        verify_dir = installed_dirs[0] if installed_dirs else paths["skill_dir"]
+        bundle_info = verify_skill_bundle(verify_dir)
         cfg_exists = paths["config_path"].is_file()
         registered = False
         if cfg_exists:
@@ -227,6 +236,7 @@ def run_doctor(
             "config_exists": cfg_exists,
             "mcp_registered": registered,
             "skill": bundle_info,
+            "skill_installed_dirs": [str(p) for p in installed_dirs],
             "client_connected": "unknown",  # external process cannot confirm active chat tools
             "session_verified": "unknown",
         }
