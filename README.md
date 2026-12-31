@@ -100,6 +100,27 @@ python bethesda_translate.py doctor --agent opencode --json
 
 </details>
 
+## Общий файл путей (`paths.json`)
+
+Чтобы `bethesda-mod-translate` и `mod-translation-qa` всегда находили друг друга (и не клонировали дубликат репозитория), оба навыка используют общий локальный файл **`~/.config/bethesda-skills/paths.json`** (Windows: `C:\Users\<Имя>\.config\bethesda-skills\paths.json`, вне Git).
+
+<details>
+<summary>Описание ключей и значений</summary>
+
+| Ключ | Значение | Кто заполняет |
+|---|---|---|
+| `schema_version` | Версия формата файла (`1`) | Скрипт / агент |
+| `bmt_repo` | Папка, где установлен движок/репозиторий `bethesda-mod-translate` | `setup` / `setup --repair` / `setup --upgrade` |
+| `bmt_work_dir` | Папка рабочих проектов перевода (`<bmt_repo>\work`) | `setup` / `setup --repair` / `setup --upgrade` |
+| `modqa_repo` | Папка, где установлен репозиторий `mod-translation-qa` (чтобы не клонировать заново) | Агент при установке/обновлении ModQA |
+| `modqa_work_dir` | Папка отчётов и баз проверок ModQA (`<modqa_repo>\work`) | Агент при установке/обновлении ModQA |
+| `modqa_desktop_exe` | Путь к `ModQA.exe` для визуальной вычитки (если собран) | Агент при установке/обновлении ModQA |
+| `xml_roots` | Список разрешённых папок с XML-экспортами (`--allowed-root`) | `setup` (если передан `--allowed-root`) |
+
+Файл обновляется **автоматически** при установке, `--repair` или `--upgrade` — при переносе папки достаточно снова запустить `setup --repair` из нового места. Если путь в файле устарел, агент обязан проверить его существование на диске и обновить запись, не клонируя дубликат молча.
+
+</details>
+
 ## Первый перевод
 
 1. Откройте мод в ESP-ESM Translator и экспортируйте текст в XML.

@@ -75,7 +75,7 @@ CLI (`bethesda_translate.py`) используй для служебных ко�
 
 ## Проверка после сборки
 
-После `finalize` или `bmt_finalize` обязательно проверь результат навыком `mod-translation-qa`. Возьми профиль QA и путь к BDD из карточки игры. Создай отдельный каталог `<qa_workspace>` и используй своё имя отчёта для каждого проекта. Сохрани отчёт вне папки перевода `work/`.
+После `finalize` или `bmt_finalize` обязательно проверь результат навыком `mod-translation-qa`. **Сначала прочитай `~/.config/bethesda-skills/paths.json`** (если файл есть) и проверь, существует ли `modqa_repo` / `modqa_desktop_exe` — не клонируй дубликат репозитория. Возьми профиль QA и путь к BDD из карточки игры. Создай отдельный каталог `<modqa_repo>\work\<mod>\` и используй своё имя отчёта для каждого проекта. Сохрани отчёт вне папки перевода `work/`.
 
 ```powershell
 modqa check "<out.xml>" --profile <qa_profile> --bdd "<bdd.sqlite>" --report json --output "<qa_workspace>\qa.json" --quiet

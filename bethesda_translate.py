@@ -197,6 +197,18 @@ def main(argv: list[str] | None = None) -> int:
             res = run_upgrade(ROOT, candidate=candidate, verify_stdio=not no_probe, **common)
         else:
             res = run_setup(ROOT, skill_only=skill_only, verify_stdio=not no_probe, **common)
+        if not do_remove and not dry_run and res.get("ok"):
+            try:
+                from translator.setup.paths_registry import update_shared_paths
+                updates: dict[str, Any] = {
+                    "bmt_repo": str(ROOT.resolve()),
+                    "bmt_work_dir": str((ROOT / "work").resolve()),
+                }
+                if allowed_roots:
+                    updates["xml_roots"] = [str(Path(r).resolve()) for r in allowed_roots]
+                update_shared_paths(updates)
+            except Exception:
+                pass
         if want_json:
             print(json.dumps(res, ensure_ascii=False, indent=2))
         else:
