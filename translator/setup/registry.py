@@ -1,0 +1,176 @@
+"""Client registry and environment detection for P0 agents (SET-03, SET-07, SET-08)."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+LEGACY_SERVER_NAMES: tuple[str, ...] = ("bethesda_mod_translate", "bethesda-mod-translate")
+
+
+@dataclass(frozen=True)
+class ClientSpec:
+    client_id: str
+    display_name: str
+    config_format: str  # jsonc | json | toml
+    server_name: str
+    reload_hint: str
+    env_hints: tuple[str, ...]
+    mcp_schema: str  # opencode_auto | mcp_servers_toml | mcp_servers_json
+    supports_skill: bool = True
+
+    def resolve_paths(self, *, home: Path, cwd: Path, env: dict[str, str] | None = None) -> dict[str, Path]:
+        environ = os.environ if env is None else env
+        if self.client_id == "opencode":
+            xdg = Path(environ.get("XDG_CONFIG_HOME") or (home / ".config"))
+            global_jsonc = xdg / "opencode" / "opencode.jsonc"
+            global_json = xdg / "opencode" / "opencode.json"
+            proj_jsonc = cwd / "opencode.jsonc"
+            proj_json = cwd / "opencode.json"
+            cfg = (
+                proj_jsonc if proj_jsonc.is_file()
+                else proj_json if proj_json.is_file()
+                else global_jsonc if global_jsonc.is_file()
+                else global_json
+            )
+            return {
+                "marker_dir": xdg / "opencode",
+                "config_path": cfg,
+                "skill_dir": xdg / "opencode" / "skills" / "bethesda-mod-translate",
+            }
+        if self.client_id == "codex":
+            codex_home = Path(environ.get("CODEX_HOME") or (home / ".codex"))
+            return {
+                "marker_dir": codex_home,
+                "config_path": codex_home / "config.toml",
+                "skill_dir": home / ".agents" / "skills" / "bethesda-mod-translate",
+            }
+        if self.client_id == "claude-code":
+            claude_home = Path(environ.get("CLAUDE_CONFIG_DIR") or (home / ".claude"))
+            return {
+                "marker_dir": claude_home,
+                "config_path": home / ".claude.json",
+                "skill_dir": claude_home / "skills" / "bethesda-mod-translate",
+            }
+        if self.client_id == "gemini-cli":
+            gemini_home = Path(environ.get("GEMINI_CLI_HOME") or (home / ".gemini"))
+            return {
+                "marker_dir": gemini_home,
+                "config_path": gemini_home / "settings.json",
+                "skill_dir": gemini_home / "skills" / "bethesda-mod-translate",
+            }
+        raise ValueError(f"Unknown client_id: {self.client_id}")
+
+
+CLIENT_REGISTRY: dict[str, ClientSpec] = {
+    "opencode": ClientSpec(
+        client_id="opencode",
+        display_name="OpenCode (1.x / 2.x)",
+        config_format="jsonc",
+        server_name="bethesda-mod-translate",
+        reload_hint="Перезапустите OpenCode, чтобы загрузились инструменты MCP.",
+        env_hints=("OPENCODE", "OPENCODE_PID", "OPENCODE_CONFIG"),
+        mcp_schema="opencode_auto",
+    ),
+    "codex": ClientSpec(
+        client_id="codex",
+        display_name="OpenAI Codex",
+        config_format="toml",
+        server_name="bethesda_mod_translate",
+        reload_hint="Перезапустите Codex, чтобы активировались инструменты bmt_*.",
+        env_hints=("CODEX_HOME", "CODEX_SANDBOX", "CODEX_THREAD_ID"),
+        mcp_schema="mcp_servers_toml",
+    ),
+    "claude-code": ClientSpec(
+        client_id="claude-code",
+        display_name="Claude Code",
+        config_format="json",
+        server_name="bethesda-mod-translate",
+        reload_hint="Перезапустите Claude Code (или выполните /mcp), чтобы подключить сервер.",
+        env_hints=("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"),
+        mcp_schema="mcp_servers_json",
+    ),
+    "gemini-cli": ClientSpec(
+        client_id="gemini-cli",
+        display_name="Gemini CLI",
+        config_format="json",
+        server_name="bethesda-mod-translate",
+        reload_hint="Перезапустите Gemini CLI (или выполните /mcp refresh), чтобы подключить сервер.",
+        env_hints=("GEMINI_CLI", "GEMINI_CLI_HOME"),
+        mcp_schema="mcp_servers_json",
+    ),
+}
+
+
+def get_client_spec(client_id: str) -> ClientSpec:
+    key = client_id.strip().lower().replace("_", "-")
+    if key == "claude":
+        key = "claude-code"
+    if key == "gemini":
+        key = "gemini-cli"
+    if key not in CLIENT_REGISTRY:
+        valid = ", ".join(sorted(CLIENT_REGISTRY.keys()))
+        raise ValueError(f"Unknown client '{client_id}'. Supported: {valid}")
+    return CLIENT_REGISTRY[key]
+
+
+def _default_home(env: dict[str, str] | None = None) -> Path:
+    environ = os.environ if env is None else env
+    for k in ("HOME", "USERPROFILE"):
+        if environ.get(k):
+            return Path(environ[k])
+    return Path.home()
+
+
+def detect_clients(
+    *,
+    home: Path | None = None,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Read-only detection of current, installed, and stale client profiles."""
+    environ = os.environ if env is None else env
+    h = Path(home) if home is not None else _default_home(environ)
+    c = Path(cwd) if cwd is not None else Path.cwd()
+
+    current_candidates: list[str] = []
+    rows: list[dict[str, Any]] = []
+    for cid, spec in CLIENT_REGISTRY.items():
+        paths = spec.resolve_paths(home=h, cwd=c, env=environ)
+        marker_exists = paths["marker_dir"].exists()
+        config_exists = paths["config_path"].is_file()
+        skill_exists = (paths["skill_dir"] / "SKILL.md").is_file()
+        is_current_hint = any(environ.get(k) for k in spec.env_hints)
+        if is_current_hint:
+            current_candidates.append(cid)
+        if config_exists:
+            state = "installed"
+        elif marker_exists:
+            state = "stale_or_unconfigured"
+        else:
+            state = "absent"
+        rows.append({
+            "id": cid,
+            "name": spec.display_name,
+            "state": state,
+            "config_format": spec.config_format,
+            "config_path": str(paths["config_path"]),
+            "config_exists": config_exists,
+            "skill_dir": str(paths["skill_dir"]),
+            "skill_installed": skill_exists,
+            "marker_exists": marker_exists,
+            "current_hint": is_current_hint,
+        })
+
+    return {
+        "home": str(h),
+        "cwd": str(c),
+        "current_client": current_candidates[0] if len(current_candidates) == 1 else None,
+        "ambiguous_current": current_candidates if len(current_candidates) > 1 else [],
+        "clients": rows,
+    }
+
+
+def list_clients(**kwargs: Any) -> list[dict[str, Any]]:
+    return detect_clients(**kwargs)["clients"]

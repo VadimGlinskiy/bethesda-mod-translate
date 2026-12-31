@@ -2,7 +2,23 @@
 
 MCP-сервер **обязателен** для перевода через агентов (CLI остаётся только для служебных команд и явного ручного режима). Один сервер обслуживает **все 6 игр Bethesda** (`skyrim`, `fallout4`, `fallout3`, `vegas`, `oblivion`, `morrowind`). Профиль игры передаётся явно в `bmt_project_start` / `bmt_project_open` / `bmt_project_inspect`.
 
-## 1. Регистрация в клиентах
+## 1. Автоматическая установка и диагностика (`setup` / `doctor`)
+
+Рекомендуемый способ — встроенный установщик (копирует самодостаточный комплект навыка, делает резервную копию конфига, регистрирует MCP и проверяет `initialize` + `tools/list` + `bmt_engine_info` + `bmt_doctor`):
+
+```powershell
+python <path_to_repo>\bethesda_translate.py setup --list --json
+python <path_to_repo>\bethesda_translate.py setup --agent <opencode|codex|claude-code|gemini-cli> --allowed-root "<path_to_xml_dir>" --dry-run --json
+python <path_to_repo>\bethesda_translate.py setup --agent <opencode|codex|claude-code|gemini-cli> --allowed-root "<path_to_xml_dir>" --json
+python <path_to_repo>\bethesda_translate.py doctor --agent <opencode|codex|claude-code|gemini-cli> --json
+```
+
+Поддерживаемые P0-клиенты: `opencode` (автоопределение схем 1.x и 2.x), `codex`, `claude-code`, `gemini-cli`.
+
+## 2. Ручная регистрация в клиентах
+
+### Claude Code (`~/.claude.json`) и Gemini CLI (`~/.gemini/settings.json`)
+Используется универсальный формат `mcpServers` (см. секцию ниже).
 
 ### Codex (`~/.codex/config.toml`)
 ```toml

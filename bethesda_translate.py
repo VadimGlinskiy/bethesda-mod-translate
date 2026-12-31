@@ -4,6 +4,9 @@
 Usage:
     python bethesda_translate.py --list-games
     python bethesda_translate.py --game skyrim --info
+    python bethesda_translate.py setup --list --json
+    python bethesda_translate.py setup --agent opencode --allowed-root "D:\\Mods"
+    python bethesda_translate.py doctor --agent opencode --json
     python bethesda_translate.py --game fo4 start "<mod.xml>" --work "<work>"
     python bethesda_translate.py --game obl next-task --work "<work>" --pack-scenes --inline
 """
@@ -106,12 +109,114 @@ def main(argv: list[str] | None = None) -> int:
                     roots.append(er)
         return McpStdioServer(profiles=config, allowed_roots=roots).run()
 
+    if args[0] == "setup":
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from translator.setup import detect_clients, run_setup
+        sub = args[1:]
+        want_json = "--json" in sub
+        if "--list" in sub:
+            det = detect_clients()
+            if want_json:
+                print(json.dumps(det, ensure_ascii=False, indent=2))
+            else:
+                for row in det["clients"]:
+                    print(f"{row['id']:12s} {row['state']:22s} config={row['config_path']} skill={row['skill_installed']}")
+            return 0
+        agents: list[str] = []
+        allowed_roots: list[str] = []
+        all_installed = "--all" in sub
+        dry_run = "--dry-run" in sub
+        no_probe = "--no-probe" in sub
+        explicit_runtime: str | None = None
+        i = 0
+        while i < len(sub):
+            tok = sub[i]
+            if tok == "--agent" and i + 1 < len(sub):
+                agents.append(sub[i + 1])
+                i += 2
+                continue
+            if tok.startswith("--agent="):
+                agents.append(tok.split("=", 1)[1])
+            elif tok == "--agents" and i + 1 < len(sub):
+                agents.extend(x.strip() for x in sub[i + 1].split(",") if x.strip())
+                i += 2
+                continue
+            elif tok.startswith("--agents="):
+                agents.extend(x.strip() for x in tok.split("=", 1)[1].split(",") if x.strip())
+            elif tok == "--allowed-root" and i + 1 < len(sub):
+                allowed_roots.append(sub[i + 1])
+                i += 2
+                continue
+            elif tok.startswith("--allowed-root="):
+                allowed_roots.append(tok.split("=", 1)[1])
+            elif tok == "--runtime" and i + 1 < len(sub):
+                explicit_runtime = sub[i + 1]
+                i += 2
+                continue
+            elif tok.startswith("--runtime="):
+                explicit_runtime = tok.split("=", 1)[1]
+            i += 1
+        res = run_setup(
+            ROOT,
+            profiles=config,
+            agents=agents or None,
+            all_installed=all_installed,
+            allowed_roots=allowed_roots or None,
+            dry_run=dry_run,
+            verify_stdio=not no_probe,
+            explicit_runtime=explicit_runtime,
+        )
+        if want_json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            for cid, info in (res.get("clients") or {}).items():
+                print(f"[{cid}] status={info.get('status')} config={info.get('config_path')}")
+                if info.get("next_step"):
+                    print(f"  next: {info['next_step']}")
+            if not res.get("ok") and res.get("error"):
+                print(f"error: {res['error']['code']}: {res['error']['message']}")
+        return 0 if res.get("ok") else 1
+
+    if args[0] == "doctor":
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from translator.setup import run_doctor
+        sub = args[1:]
+        want_json = "--json" in sub
+        no_probe = "--no-probe" in sub
+        agent: str | None = None
+        i = 0
+        while i < len(sub):
+            if sub[i] == "--agent" and i + 1 < len(sub):
+                agent = sub[i + 1]
+                i += 2
+                continue
+            if sub[i].startswith("--agent="):
+                agent = sub[i].split("=", 1)[1]
+            i += 1
+        res = run_doctor(ROOT, profiles=config, agent=agent, verify_stdio=not no_probe)
+        if want_json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(f"runtime: {res['runtime']['status']} ({res['runtime']['executable']})")
+            if res.get("server_probe"):
+                sp = res["server_probe"]
+                print(f"mcp_probe: {sp.get('status')} tools={sp.get('tool_count')}")
+            for cid, info in (res.get("clients") or {}).items():
+                print(f"[{cid}] {info['status']} skill={info['skill']['status']} registered={info['mcp_registered']}")
+            for gid, b in (res.get("bdd") or {}).items():
+                print(f"bdd.{gid}: {b['status']} rows={b.get('row_count')}")
+        return 0 if res.get("ok") else 1
+
     if args[0] == "--list-games":
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from translator.setup.bdd_check import check_bdd_status
         rows = []
         for gid, meta in config["games"].items():
-            bdd_p = Path(meta["bdd_path"])
-            arch_p = Path(meta.get("bdd_archive", "")) if meta.get("bdd_archive") else None
-            bdd_ok = bdd_p.is_file() or (arch_p is not None and arch_p.is_file())
+            bdd_info = check_bdd_status(gid, meta)
+            bdd_ok = bdd_info["status"] in ("ready", "archive_available")
             rows.append({
                 "game": gid,
                 "label": meta["label"],
@@ -121,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
                 "qa_profile": meta["qa_profile"],
                 "engine_mode": "unified-in-process",
                 "bdd_exists": bdd_ok,
+                "bdd_status": bdd_info["status"],
             })
         print(json.dumps({"games": rows, "qa_desktop_exe": config["qa_desktop_exe"]}, ensure_ascii=False, indent=2))
         return 0
@@ -155,10 +261,20 @@ def main(argv: list[str] | None = None) -> int:
         i += 1
 
     if cleaned == ["--info"] or (cleaned and cleaned[0] == "--info"):
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from translator.setup.bdd_check import check_bdd_status
         db_path = bdd_override or os.environ.get("BDD_SOURCE", "") or meta["bdd_path"]
-        arch_p = Path(meta.get("bdd_archive", "")) if meta.get("bdd_archive") else None
-        bdd_ok = Path(db_path).is_file() or (arch_p is not None and arch_p.is_file())
-        payload = {"game": gid, **meta, "bdd_effective": db_path, "bdd_exists": bdd_ok, "engine_mode": "unified-in-process"}
+        bdd_info = check_bdd_status(gid, meta, bdd_override=db_path)
+        bdd_ok = bdd_info["status"] in ("ready", "archive_available")
+        payload = {
+            "game": gid,
+            **meta,
+            "bdd_effective": db_path,
+            "bdd_exists": bdd_ok,
+            "bdd_status": bdd_info["status"],
+            "engine_mode": "unified-in-process",
+        }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 
