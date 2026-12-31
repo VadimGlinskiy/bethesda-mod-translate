@@ -1,8 +1,10 @@
 # Установка bethesda-mod-translate
 
-Один сервер обслуживает Skyrim, Fallout 4, Fallout: New Vegas, Fallout 3, Oblivion и Morrowind. В запросе замените `D:\Mods` на папку с XML из ESP/ESM Translator.
+Один сервер обслуживает Skyrim, Fallout 4, Fallout: New Vegas, Fallout 3, Oblivion и Morrowind.
 
-> Установи навык `bethesda-mod-translate` из https://github.com/VadimGlinskiy/bethesda-mod-translate для текущего клиента. Настрой MCP для XML из `D:\Mods`. Сохрани остальные серверы, настройки и проекты. Проверь установку и состояние баз всех шести игр. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
+> Установи навык `bethesda-mod-translate` из https://github.com/VadimGlinskiy/bethesda-mod-translate для текущего клиента и настрой MCP. Сохрани остальные серверы, настройки и проекты. Проверь установку и состояние баз всех шести игр. Перевод пока не начинай. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
+
+Если папка с экспортами XML уже есть, можно сразу добавить в запрос «разреши доступ к папке `D:\Mods`» — или указать её позже при первом переводе.
 
 ## Ручная установка
 
