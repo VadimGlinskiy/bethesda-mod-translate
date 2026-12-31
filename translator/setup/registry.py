@@ -114,6 +114,62 @@ class ClientSpec:
                 "skill_dir": skill_dir,
                 "skill_roots": [skill_dir],
             }
+        if self.client_id == "antigravity":
+            # SET-18: official global MCP config is ~/.gemini/config/mcp_config.json.
+            gemini_cfg = home / ".gemini" / "config"
+            native_skill = gemini_cfg / "skills" / SKILL_DIR_NAME
+            return {
+                "marker_dir": gemini_cfg,
+                "config_path": gemini_cfg / "mcp_config.json",
+                "skill_dir": native_skill,
+                "skill_roots": [
+                    native_skill,
+                    home / ".agents" / "skills" / SKILL_DIR_NAME,
+                    home / ".gemini" / "antigravity" / "skills" / SKILL_DIR_NAME,
+                ],
+            }
+        if self.client_id == "qwen-code":
+            qwen_home = Path(environ.get("QWEN_HOME") or (home / ".qwen"))
+            skill_dir = qwen_home / "skills" / SKILL_DIR_NAME
+            return {
+                "marker_dir": qwen_home,
+                "config_path": qwen_home / "settings.json",
+                "skill_dir": skill_dir,
+                "skill_roots": [skill_dir, home / ".agents" / "skills" / SKILL_DIR_NAME],
+            }
+        if self.client_id == "vscode":
+            # Classic VS Code user MCP file uses a top-level "servers" map (SET-18).
+            appdata = Path(environ.get("APPDATA") or (home / "AppData" / "Roaming"))
+            code_user = appdata / "Code" / "User"
+            shared_skill = home / ".agents" / "skills" / SKILL_DIR_NAME
+            return {
+                "marker_dir": code_user,
+                "config_path": code_user / "mcp.json",
+                "skill_dir": shared_skill,
+                "skill_roots": [
+                    shared_skill,
+                    home / ".copilot" / "skills" / SKILL_DIR_NAME,
+                    home / ".claude" / "skills" / SKILL_DIR_NAME,
+                ],
+            }
+        if self.client_id == "copilot-cli":
+            copilot_home = Path(environ.get("COPILOT_HOME") or (home / ".copilot"))
+            skill_dir = copilot_home / "skills" / SKILL_DIR_NAME
+            return {
+                "marker_dir": copilot_home,
+                "config_path": copilot_home / "mcp-config.json",
+                "skill_dir": skill_dir,
+                "skill_roots": [skill_dir, home / ".agents" / "skills" / SKILL_DIR_NAME],
+            }
+        if self.client_id == "kiro":
+            kiro_home = Path(environ.get("KIRO_HOME") or (home / ".kiro"))
+            skill_dir = kiro_home / "skills" / SKILL_DIR_NAME
+            return {
+                "marker_dir": kiro_home,
+                "config_path": kiro_home / "settings" / "mcp.json",
+                "skill_dir": skill_dir,
+                "skill_roots": [skill_dir, home / ".agents" / "skills" / SKILL_DIR_NAME],
+            }
         raise ValueError(f"Unknown client_id: {self.client_id}")
 
 
@@ -154,15 +210,66 @@ CLIENT_REGISTRY: dict[str, ClientSpec] = {
         env_hints=("GEMINI_CLI", "GEMINI_CLI_HOME"),
         mcp_schema="mcp_servers_json",
     ),
+    "antigravity": ClientSpec(
+        client_id="antigravity",
+        display_name="Google Antigravity",
+        config_format="json",
+        server_name="bethesda-mod-translate",
+        reload_hint="В Antigravity откройте /mcp и перезапустите сервер (или перезапустите IDE); глобальный конфиг доверенный.",
+        env_hints=(),
+        mcp_schema="mcp_servers_json",
+    ),
+    "qwen-code": ClientSpec(
+        client_id="qwen-code",
+        display_name="Qwen Code CLI",
+        config_format="json",
+        server_name="bethesda-mod-translate",
+        reload_hint="Перезапустите Qwen Code или выполните /mcp; в недоверенной папке MCP отключается — одобрите сервер (qwen mcp approve).",
+        env_hints=("QWEN_HOME",),
+        mcp_schema="mcp_servers_json",
+    ),
+    "vscode": ClientSpec(
+        client_id="vscode",
+        display_name="Visual Studio Code (MCP)",
+        config_format="json",
+        server_name="bethesda-mod-translate",
+        reload_hint="В VS Code выполните «MCP: List Servers» и перезапустите bethesda-mod-translate; в Restricted Mode серверы не запускаются — доверьте папку.",
+        env_hints=("TERM_PROGRAM",),
+        mcp_schema="vscode_servers",
+    ),
+    "copilot-cli": ClientSpec(
+        client_id="copilot-cli",
+        display_name="GitHub Copilot CLI",
+        config_format="json",
+        server_name="bethesda-mod-translate",
+        reload_hint="Перезапустите сессию Copilot CLI или используйте /mcp; проектные .mcp.json требуют доверия папки.",
+        env_hints=("COPILOT_HOME",),
+        mcp_schema="copilot_json",
+    ),
+    "kiro": ClientSpec(
+        client_id="kiro",
+        display_name="Kiro",
+        config_format="json",
+        server_name="bethesda-mod-translate",
+        reload_hint="Включите MCP в настройках Kiro; сохранение mcp.json переподключает серверы автоматически.",
+        env_hints=("KIRO_HOME",),
+        mcp_schema="mcp_servers_json",
+    ),
 }
 
 
 def get_client_spec(client_id: str) -> ClientSpec:
     key = client_id.strip().lower().replace("_", "-")
-    if key == "claude":
-        key = "claude-code"
-    if key == "gemini":
-        key = "gemini-cli"
+    aliases = {
+        "claude": "claude-code",
+        "gemini": "gemini-cli",
+        "qwen": "qwen-code",
+        "copilot": "copilot-cli",
+        "github-copilot": "copilot-cli",
+        "code": "vscode",
+        "vs-code": "vscode",
+    }
+    key = aliases.get(key, key)
     if key not in CLIENT_REGISTRY:
         valid = ", ".join(sorted(CLIENT_REGISTRY.keys()))
         raise ValueError(f"Unknown client '{client_id}'. Supported: {valid}")

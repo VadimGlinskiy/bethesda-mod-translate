@@ -270,16 +270,25 @@ def update_jsonc_mcp(
             return {"ok": True, "dry_run": dry_run, "changed": False, "path": str(path), "schema": effective_mode, "server_name": target_key}
         container[target_key] = new_entry
     else:
-        container = data.setdefault("mcpServers", {})
+        # SET-18: JSON clients share mcpServers but differ in entry shape;
+        # classic VS Code user mcp.json uses a top-level "servers" map.
+        if effective_mode == "vscode_servers":
+            container = data.setdefault("servers", {})
+            new_entry: dict[str, Any] = {"type": "stdio", "command": command_argv[0], "args": list(command_argv[1:])}
+        elif effective_mode == "copilot_json":
+            container = data.setdefault("mcpServers", {})
+            new_entry = {"type": "local", "command": command_argv[0], "args": list(command_argv[1:]), "tools": ["*"]}
+        else:
+            container = data.setdefault("mcpServers", {})
+            new_entry = {"command": command_argv[0], "args": list(command_argv[1:])}
         if not isinstance(container, dict):
-            return {"ok": False, "error": {"code": "invalid_mcp_section", "message": f"'mcpServers' must be an object in {path}"}}
-        new_entry = {"command": command_argv[0], "args": list(command_argv[1:])}
+            section = "servers" if effective_mode == "vscode_servers" else "mcpServers"
+            return {"ok": False, "error": {"code": "invalid_mcp_section", "message": f"'{section}' must be an object in {path}"}}
         target_key = server_name
         for legacy in LEGACY_SERVER_NAMES:
             if legacy in container:
                 existing_entry = container[legacy]
-                cmd_check = [existing_entry.get("command", ""), *(existing_entry.get("args") or [])] if isinstance(existing_entry, dict) else []
-                if isinstance(existing_entry, dict) and not _is_owned_command(cmd_check):
+                if isinstance(existing_entry, dict) and not _is_owned_command(_entry_argv(existing_entry)):
                     return {
                         "ok": False,
                         "error": {"code": "server_name_conflict", "message": f"Existing '{legacy}' is not owned by bethesda-mod-translate."},
