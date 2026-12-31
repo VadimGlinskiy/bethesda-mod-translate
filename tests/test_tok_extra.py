@@ -30,6 +30,10 @@ class TokExtraTests(unittest.TestCase):
         self.assertTrue(ok["ok"])
         self.assertEqual(ok["translations"], {"rec_100": "Привет", "rec_200": "Мир"})
 
+        ok_int = expand_short_submit_keys(smap, {1: "Привет", "2": "Мир"})  # type: ignore[dict-item]
+        self.assertTrue(ok_int["ok"])
+        self.assertEqual(ok_int["translations"], {"rec_100": "Привет", "rec_200": "Мир"})
+
         bad = expand_short_submit_keys(smap, {"1": "Привет", "3": "Лишний"})
         self.assertFalse(bad["ok"])
         self.assertEqual(bad["error"]["missing"], ["2"])

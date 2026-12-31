@@ -113,7 +113,7 @@ def compact_task_terms(payload: dict[str, Any]) -> dict[str, Any]:
             else:
                 # Conflicting override (homonym / context exception) stays explicit!
                 t_ovr[src] = dst
-        if t_refs:
+        if t_refs or not t_ovr:
             refs[str(tid)] = t_refs
         if t_ovr:
             overrides[str(tid)] = t_ovr

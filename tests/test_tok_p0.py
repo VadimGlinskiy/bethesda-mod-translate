@@ -133,6 +133,7 @@ class TokP0Tests(unittest.TestCase):
         # Add homonym override on target 20
         target_terms["20"]["Guard"] = "Стражник"
         target_terms["1"]["Guard"] = "Охрана"
+        target_terms["3"] = {}
         orig = {"task_id": "t_dedup", "terms": {}, "target_terms": target_terms}
         compact = compact_task_terms(orig)
         self.assertEqual(compact["compact_terms_v"], 1)

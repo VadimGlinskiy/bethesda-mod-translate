@@ -30,14 +30,15 @@ def map_short_submit_keys(targets: dict[str, Any]) -> dict[str, str]:
 def expand_short_submit_keys(short_map: dict[str, str], short_translations: dict[str, str]) -> dict[str, Any]:
     """Expand short submit keys back to original IDs, rejecting missing or unknown keys."""
     expected = set(short_map.keys())
-    got = set(str(k) for k in short_translations.keys())
+    normalized = {str(k): v for k, v in short_translations.items()}
+    got = set(normalized.keys())
     missing = sorted(expected - got)
     extra = sorted(got - expected)
     if missing or extra:
         return {"ok": False, "error": {"code": "key_mismatch", "missing": missing, "extra": extra}}
     return {
         "ok": True,
-        "translations": {short_map[k]: short_translations[k] for k in short_map},
+        "translations": {short_map[k]: normalized[k] for k in short_map},
     }
 
 
