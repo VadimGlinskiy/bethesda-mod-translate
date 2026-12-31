@@ -201,11 +201,46 @@ def _split_into_atomic_units(masked_text: str, marker_lookup: dict[str, str], ma
                     sent_pairs.append((ss, ssp))
                 k += 2
             for ss, ssp in sent_pairs:
-                if len(ss) > max_chars:
-                    # Unsafe: single unbroken sentence exceeds budget -> signal no safe boundary!
-                    return None
-                units.append((ss, ssp))
+                if len(ss) <= max_chars:
+                    units.append((ss, ssp))
+                    continue
+                # Level 4: clause boundaries (semicolon/colon) for oversized run-on sentences
+                clause_pairs = _split_by_pattern(ss, ssp, r'(?<=[;:])(\s+)', marker_lookup)
+                for cs, csp in clause_pairs:
+                    if len(cs) <= max_chars:
+                        units.append((cs, csp))
+                        continue
+                    # Level 5: comma boundaries as last clean prose fallback
+                    comma_pairs = _split_by_pattern(cs, csp, r'(?<=,)(\s+)', marker_lookup)
+                    for cms, cmsp in comma_pairs:
+                        if len(cms) > max_chars:
+                            # Truly unbroken text without safe punctuation -> signal no safe boundary
+                            return None
+                        units.append((cms, cmsp))
     return units
+
+
+def _split_by_pattern(
+    text: str,
+    trailing_sep: str,
+    pattern: str,
+    marker_lookup: dict[str, str],
+) -> list[tuple[str, str]]:
+    tokens = re.split(pattern, text)
+    pairs: list[tuple[str, str]] = []
+    idx = 0
+    while idx < len(tokens):
+        seg = tokens[idx]
+        sep = tokens[idx + 1] if idx + 1 < len(tokens) else ''
+        if idx + 2 >= len(tokens):
+            sep = sep + trailing_sep
+        if pairs and _has_detached_dropcap(pairs[-1][0], marker_lookup):
+            p_seg, p_sep = pairs[-1]
+            pairs[-1] = (p_seg + p_sep + seg, sep)
+        else:
+            pairs.append((seg, sep))
+        idx += 2
+    return pairs
 
 
 def split_book_prose(
