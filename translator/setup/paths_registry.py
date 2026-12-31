@@ -38,3 +38,18 @@ def update_shared_paths(updates: dict[str, Any], path: Path | None = None) -> di
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return current
+
+
+def inspect_shared_paths(path: Path | None = None) -> dict[str, Any]:
+    """Read-only summary of shared paths.json with live existence flags."""
+    target = path or shared_paths_file()
+    entries = load_shared_paths(target)
+    modqa_repo = str(entries.get("modqa_repo") or "").strip()
+    modqa_exe = str(entries.get("modqa_desktop_exe") or "").strip()
+    return {
+        "path": str(target),
+        "exists": target.is_file(),
+        "entries": entries,
+        "modqa_repo_exists": bool(modqa_repo and Path(modqa_repo).is_dir()),
+        "modqa_desktop_exists": bool(modqa_exe and Path(modqa_exe).is_file()),
+    }

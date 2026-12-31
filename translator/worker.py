@@ -137,6 +137,8 @@ class WorkerServer:
             if work_root.is_dir()
             else []
         )
+        from translator.setup.paths_registry import inspect_shared_paths
+
         return {
             "protocol_version": PROTOCOL_VERSION,
             "engine": "bethesda-mod-translate",
@@ -145,6 +147,7 @@ class WorkerServer:
             "games": sorted((self.profiles.get("games") or {}).keys()),
             "default_work_dir": str(work_root),
             "existing_work_projects": existing_works,
+            "shared_paths": inspect_shared_paths(),
             "capabilities": list(CAPABILITIES),
         }
 

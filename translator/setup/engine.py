@@ -273,11 +273,14 @@ def run_doctor(
     if verify_stdio and runtime.status == "ready":
         probe_res = probe_mcp_stdio(_build_mcp_argv(list(runtime.command), [str((root / "work").resolve())]))
 
+    from translator.setup.paths_registry import inspect_shared_paths
+
     return {
         "ok": runtime.status == "ready" and (probe_res is None or bool(probe_res["ok"])),
         "runtime": runtime.to_dict(),
         "server_probe": probe_res,
         "clients": client_reports,
         "bdd": bdds,
+        "shared_paths": inspect_shared_paths(),
         "note": "An external doctor process cannot confirm tool visibility inside an active agent chat; call bmt_engine_info in-session to verify.",
     }
