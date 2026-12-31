@@ -54,7 +54,7 @@ CLI (`bethesda_translate.py`) используй для служебных ко�
    python $BT --game <game> start "<mod.xml>" --work "<work>"
    ```
 
-2. Получи первое задание.
+2. Получи первое задание (для временного сужения существующего проекта добавь `--only book,quest`).
 
    ```powershell
    python $BT --game <game> next-task --work "<work>" --pack-scenes --inline

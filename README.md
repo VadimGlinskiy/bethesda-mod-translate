@@ -91,7 +91,7 @@ python bethesda_translate.py doctor --agent opencode --json
 
 > Используй навык `bethesda-mod-translate`. Переведи на русский только сообщения в скриптах из `D:\Mods\MyMod.xml` для Oblivion (`--only script`). Сохрани исполняемый код без изменений. Если проект уже есть, продолжи в нём.
 
-Категории можно объединять, например `--only entity,quest`. Если нужны и названия квестов, и записи журнала, выберите обе категории. Доступность полей скриптов зависит от игры.
+Категории можно объединять, например `--only entity,quest`. Если нужны и названия квестов, и записи журнала, выберите обе категории. Доступность полей скриптов зависит от игры. В **уже начатом** проекте временный `only` сужает текущую сессию без изменения `manifest.json` и без создания второй папки (`BMT-13`).
 
 </details>
 
@@ -234,6 +234,8 @@ python bethesda_translate.py mcp --stdio --allowed-root "D:\Mods"
 - [docs/MCP_SETUP.md](docs/MCP_SETUP.md) — подключение MCP в Codex и других клиентах
 - [contracts/worker.md](contracts/worker.md) — протокол `worker --stdio`
 - [contracts/mcp_tools.md](contracts/mcp_tools.md) — список инструментов MCP
+- [docs/QUALITY_BOUNDARIES.md](docs/QUALITY_BOUNDARIES.md) — граница проверок BMT и ModQA
+- [docs/RELEASE_1_0.md](docs/RELEASE_1_0.md) — отчёт о готовности 1.0
 
 ## Тесты
 
