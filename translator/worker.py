@@ -19,6 +19,9 @@ from translator.cache import BoundedLruCache, CacheKey, file_stat_sig
 from translator.game_profiles import scoped_game_profile
 from translator.service import ProjectService, inspect_project
 from translator.state import ProjectState
+from translator.tok_extra_helpers import NegativeLookupCache
+from translator.tok_helpers import compute_ruleset_id
+from translator.tok_p1_helpers import compact_submit_ack
 
 PROTOCOL_VERSION = "1.0"
 MAX_LINE_BYTES = 8 * 1024 * 1024
@@ -72,6 +75,7 @@ class WorkerServer:
         self.profiles = profiles or {}
         self.service = ProjectService()
         self.cache = BoundedLruCache(max_entries=256)
+        self.neg_bdd_cache = NegativeLookupCache(max_entries=512)
         self.pause_event = threading.Event()
         self.cancel_event = threading.Event()
         self.started_at = time.time()
@@ -452,6 +456,11 @@ class WorkerServer:
                             slot["task_payload"] = json.loads(tf.read_text(encoding="utf-8"))
                         except (OSError, ValueError):
                             pass
+                # Attach deterministic ruleset_id when task_payload carries rules (TOK-07).
+                tp = slot.get("task_payload")
+                if isinstance(tp, dict) and tp.get("rules") and not tp.get("ruleset_id"):
+                    game_id = getattr(getattr(self.service, "active", None), "game", "") or ""
+                    tp["ruleset_id"] = compute_ruleset_id(game_id, str(tp.get("kind") or ""), str(tp.get("rules") or ""))
         return res
 
     def _task_next(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -576,16 +585,35 @@ class WorkerServer:
         if source in ("bdd", "all") and sess.profile is not None and sess.profile.bdd_path:
             from translator.bdd_store import search_bdd_rows
 
-            bdd_info = search_bdd_rows(
-                sess.profile.bdd_path,
-                query,
-                limit=limit,
-                grup=grup,
-                champ=champ,
-                mode=mode,
-            )
-            if bdd_info.get("status") == "error":
-                raise WorkerError("bdd_read_error", str(bdd_info.get("error") or "cannot query bdd.sqlite"))
+            bdd_sig = file_stat_sig(Path(sess.profile.bdd_path))
+            neg_game_key = f"{sess.game}:{bdd_sig[0]}:{bdd_sig[1]}:{grup.upper()}:{champ.upper()}"
+            if self.neg_bdd_cache.has_confirmed_miss(neg_game_key, "bdd", mode, query):
+                bdd_info = {
+                    "status": "ready",
+                    "mode": mode,
+                    "query": query_l,
+                    "matches": [],
+                    "total": 0,
+                    "candidate_total": 0,
+                    "truncated": False,
+                    "scan_capped": False,
+                    "cached_miss": True,
+                    "limit": limit,
+                    "tiers": {"context_exact": 0, "exact": 0, "normalized": 0, "phrase": 0, "substring": 0},
+                    "context": {"grup": grup.upper(), "champ": champ.upper()} if (grup or champ) else None,
+                }
+            else:
+                bdd_info = search_bdd_rows(
+                    sess.profile.bdd_path,
+                    query,
+                    limit=limit,
+                    grup=grup,
+                    champ=champ,
+                    mode=mode,
+                )
+                if bdd_info.get("status") == "error":
+                    raise WorkerError("bdd_read_error", str(bdd_info.get("error") or "cannot query bdd.sqlite"))
+                self.neg_bdd_cache.record(neg_game_key, "bdd", mode, query, bdd_info)
             bdd_matches = list(bdd_info.get("matches") or [])
 
         bdd_status = bdd_info.get("status") if bdd_info is not None else "unavailable"
@@ -767,7 +795,12 @@ class WorkerServer:
                 self._save_ops_ledger(sess.work_dir, ledger)
             if self._fault_hook is not None:
                 self._fault_hook("before_response")
-            return {**outcome, "op_id": op_id, "replayed": False, "status": "accepted"}
+            final_outcome = {**outcome, "op_id": op_id, "replayed": False, "status": "accepted"}
+            if params.get("compact_ack") and isinstance(final_outcome.get("data"), dict):
+                final_outcome["data"] = compact_submit_ack(final_outcome["data"])
+            return final_outcome
+        if params.get("compact_ack") and isinstance(outcome.get("data"), dict):
+            outcome = {**outcome, "data": compact_submit_ack(outcome["data"])}
         return outcome
 
     def _operation_status(self, params: dict[str, Any]) -> dict[str, Any]:
