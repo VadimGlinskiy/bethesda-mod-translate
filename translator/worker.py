@@ -475,14 +475,16 @@ class WorkerServer:
             if isinstance(nxt, dict):
                 candidates.append(nxt)
             for slot in candidates:
-                # Respect explicit CLI/budget exclusion so we never double-inline oversized tasks (TOK-06).
-                if slot.get("inline_omitted") or slot.get("inline_reason"):
+                # Only skip when explicitly excluded for exceeding the MCP transport limit (TOK-06);
+                # never starve MCP agents due to the CLI's smaller 8 KB stdout default!
+                if slot.get("inline_reason") == "over_mcp_limit":
                     continue
                 if not slot.get("task_payload") and slot.get("task_file"):
                     tf = Path(str(slot["task_file"]))
                     if tf.is_file() and tf.stat().st_size <= 512 * 1024:
                         try:
                             slot["task_payload"] = json.loads(tf.read_text(encoding="utf-8"))
+                            slot.pop("inline_omitted", None)
                         except (OSError, ValueError):
                             pass
                 # Attach deterministic ruleset_id when task_payload carries rules (TOK-07).
@@ -511,7 +513,7 @@ class WorkerServer:
         if params.get("pack_scenes", True):
             args.append("--pack-scenes")
         if params.get("inline", True):
-            args.append("--inline")
+            args.extend(["--inline", "auto", "--inline-max-bytes", "524288"])
         if params.get("worker"):
             args.extend(["--worker", str(params["worker"])])
         if eff_scope is not None:
@@ -809,7 +811,7 @@ class WorkerServer:
         if worker_id:
             args.extend(["--worker", worker_id])
         if want_next:
-            args.append("--next")
+            args.extend(["--next", "--inline", "auto", "--inline-max-bytes", "524288"])
         if eff_scope is not None:
             args.extend(["--only", ",".join(eff_scope)])
         try:

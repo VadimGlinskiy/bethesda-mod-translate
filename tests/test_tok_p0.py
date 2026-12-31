@@ -104,9 +104,16 @@ class TokP0Tests(unittest.TestCase):
             tf = Path(td) / "task.json"
             tf.write_text(json.dumps({"targets": {"1": "Huge text"}}), encoding="utf-8")
             ws = WorkerServer()
-            res = {"data": {"task_id": "t1", "task_file": str(tf), "inline_omitted": True, "inline_reason": "over_budget"}}
+            # Explicit over_mcp_limit must NOT be re-read
+            res = {"data": {"task_id": "t1", "task_file": str(tf), "inline_omitted": True, "inline_reason": "over_mcp_limit"}}
             out = ws._attach_inline_task_payload(res)
             self.assertNotIn("task_payload", out["data"])
+
+            # CLI 8KB stdout omission (without over_mcp_limit) MUST still be attached for MCP!
+            res_cli = {"data": {"task_id": "t1", "task_file": str(tf), "inline_omitted": True}}
+            out_cli = ws._attach_inline_task_payload(res_cli)
+            self.assertEqual(out_cli["data"]["task_payload"]["targets"]["1"], "Huge text")
+            self.assertNotIn("inline_omitted", out_cli["data"])
 
             res2 = {"data": {"task_id": "t1", "task_file": str(tf)}}
             out2 = ws._attach_inline_task_payload(res2)
