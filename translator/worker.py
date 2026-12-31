@@ -209,9 +209,12 @@ class WorkerServer:
             "protocol_version": PROTOCOL_VERSION,
             "source_of_truth": {
                 "translations_and_queue": "state/project.sqlite",
+                "worker_operations": "state/project.sqlite#worker_ops",
                 "output_chunks": "out/*.json",
                 "glossary_decisions": "state/glossary_decisions.json",
-                "worker_operations": "state/worker_ops.json",
+                # Legacy JSON ledger is migrated into the worker_ops table (BMT-09);
+                # it stays only as migration input / no-SQLite fallback, never authoritative.
+                "worker_operations_legacy": "state/worker_ops.json (legacy; migration/fallback only)",
                 "project_manifest": "manifest.json",
             },
         }

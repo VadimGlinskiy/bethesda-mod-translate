@@ -54,6 +54,12 @@ class Wm06RecoveryTests(unittest.TestCase):
             self.assertIn("state/worker_ops.json.tmp", doc["result"]["stale_tmp_files"])
             self.assertTrue(stale_tmp.is_file())
             self.assertIn("source_of_truth", doc["result"])
+            # FIX-03: SQLite worker_ops table is authoritative after BMT-09;
+            # the legacy JSON ledger must not be advertised as the source of truth.
+            sot = doc["result"]["source_of_truth"]
+            self.assertIn("project.sqlite#worker_ops", sot["worker_operations"])
+            self.assertNotEqual(sot["worker_operations"], "state/worker_ops.json")
+            self.assertIn("legacy", sot["worker_operations_legacy"])
 
             # Dry-run repair leaves tmp intact
             r_dry = _call(srv, out, "r1", "repair.stale_temp", {"dry_run": True})
