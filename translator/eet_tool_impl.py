@@ -656,6 +656,18 @@ def _resync_extended_scope_outputs(work_dir: Path, new_registry: dict) -> dict[s
     finally:
         con.close()
 
+    # Move stale out/*.json chunk files no longer present in new_registry out of out/ (backup preserved)
+    out_dir = work_dir / 'out'
+    if out_dir.is_dir():
+        import shutil as _shutil
+        reg_names = {Path(rel).name for rel in (new_registry.get('outputs') or {}).keys()}
+        stale_dir = work_dir / 'state' / 'backups' / 'pre_extend_scope' / 'stale_out'
+        for jf in sorted(out_dir.glob('*.json')):
+            if jf.name in reg_names or jf.name in ('_bdd_auto.json', '_tm_auto.json', 'status_fixes.json'):
+                continue
+            stale_dir.mkdir(parents=True, exist_ok=True)
+            _shutil.move(str(jf), str(stale_dir / jf.name))
+
     total_records = sum(len(d) for d in buckets.values())
     if total_records:
         print(f'  Re-bucketed {total_records} validated translation(s) across {len(buckets)} output file(s) (backup: state/backups/pre_extend_scope)')
