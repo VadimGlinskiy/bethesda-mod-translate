@@ -10,6 +10,7 @@ from typing import Any
 
 SKILL_BUNDLE_FILES: tuple[str, ...] = (
     "SKILL.md",
+    "INSTALL.md",
     "references/skyrim.md",
     "references/fallout4.md",
     "references/fallout3.md",
@@ -17,6 +18,9 @@ SKILL_BUNDLE_FILES: tuple[str, ...] = (
     "references/oblivion.md",
     "references/morrowind.md",
     "docs/MCP_SETUP.md",
+    "docs/CLIENTS.md",
+    "docs/INSTALL_LAYOUT.md",
+    "docs/install/README.md",
     "contracts/mcp_tools.md",
 )
 

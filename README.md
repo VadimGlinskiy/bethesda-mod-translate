@@ -20,9 +20,17 @@
    git clone https://github.com/VadimGlinskiy/bethesda-mod-translate.git
    ```
 
-3. **Установите навык в папку навыков вашего агента** — скопируйте `SKILL.md` и папку `references/` в `~/.agents/skills/bethesda-mod-translate/` (или просто попросите агента: *«Установи навык из папки `<путь_к_репо>\bethesda-mod-translate`»*).
+3. **Установите навык и MCP одной командой** (подробности и troubleshooting — в [INSTALL.md](INSTALL.md)):
 
-Локальный MCP-сервер (обязательный транспорт для агента) **настраивать вручную не нужно** — при первом запуске агент сам пропишет его в конфиг клиента (Codex, OpenCode, Antigravity и др.) по [docs/MCP_SETUP.md](docs/MCP_SETUP.md) и попросит один раз перезапустить клиент.
+   ```powershell
+   cd "<путь_к_репо>\bethesda-mod-translate"
+   python bethesda_translate.py setup --agent opencode --allowed-root "<папка_с_XML>"
+   python bethesda_translate.py doctor --agent opencode
+   ```
+
+   Идентификатор клиента: `opencode`, `codex`, `claude-code`, `gemini-cli`, `antigravity`, `qwen-code`, `vscode`, `copilot-cli`, `kiro` (или `--all`). Установщик сам находит Python/EXE, копирует комплект навыка в `~/.agents/skills/bethesda-mod-translate`, делает резервную копию конфига, прописывает MCP-сервер и проверяет stdio. После установки **перезапустите клиент** и вызовите `bmt_engine_info`.
+
+   Ручная копия `SKILL.md` + `references/` в `~/.agents/skills/bethesda-mod-translate/` остаётся запасным вариантом; ручная регистрация MCP описана в [docs/MCP_SETUP.md](docs/MCP_SETUP.md), пути всех клиентов — в [docs/CLIENTS.md](docs/CLIENTS.md).
 
 Официальные базы терминологии (BDD) для всех 6 игр уже лежат в репозитории (`data/<game>/BDD_*.xml.gz`) и распаковываются автоматически при первом запуске.
 
