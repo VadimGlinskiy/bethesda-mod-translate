@@ -9,6 +9,9 @@ Use [MCP](MCP_SETUP.md) for agent translation. For explicit CLI use, replace `<g
 3. `python bethesda_translate.py --game <game> submit-task --work <dir> --task-id <id> --response <file|-> --next --inline auto` — validates, saves atomically, advances workflow.
 4. `python bethesda_translate.py --game <game> finalize <mod_xml> --work <dir> --output <out> [--clean] [--dry-run]` — syncs, applies, verifies output XML, optionally cleans.
 
+## Temporary Category Filter (`--only`, BMT-13)
+`progress`, `next-task`, and `submit-task` accept optional `--only book,quest` (canonical kinds: `entity`, `script`, `quest`, `book`, `dialogue`; aliases accepted). Does not modify `manifest.json` or `project_id`. Returns `complete_partial` / `requested_scope_complete` when the selected categories finish while work remains outside scope. Error codes: `invalid_scope`, `scope_not_prepared`, `scope_mismatch`, `active_task_scope_conflict`.
+
 ## Diagnostics & Glossary Commands
 
 Prefix the commands below with `python bethesda_translate.py --game <game>`. For installation diagnostics use `python bethesda_translate.py doctor --agent <id> --json` without a game profile. `--response` takes a file path or `-` for stdin, not an inline JSON string.

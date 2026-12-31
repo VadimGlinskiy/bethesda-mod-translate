@@ -45,3 +45,10 @@ On error (worker stays alive for subsequent requests):
 - `verify.output` — check output chunks and the assembled XML.
 - `finalize` — delegates to in-process finalize (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
 - `session.pause` / `session.resume` / `session.cancel` — safe-boundary session flags.
+
+## Temporary Category Filter (`only`, BMT-13)
+Pass an optional non-empty array `only` (e.g. `["book"]`, `["book", "quest"]`) on `project.open`, `progress`, `task.next`, or `task.submit`.
+- Never modifies `manifest.json`, `project_id`, or prepared chunks.
+- `project.open` without `only` clears the session filter. Per-call `only` may only narrow the session scope.
+- Error codes: `invalid_scope` (null/empty/unknown), `scope_not_prepared` (category missing from `manifest.only_kinds`), `scope_mismatch` (attempt to widen session scope), `active_task_scope_conflict` (active task belongs to a different category).
+- When all requested categories finish while other categories remain, queue returns `state: "complete_partial"`, `stop_reason: "requested_scope_complete"`.
