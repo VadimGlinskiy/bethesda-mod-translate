@@ -1,6 +1,6 @@
 # Bethesda Mod Translator — Reference
 
-Detailed reference moved out of `SKILL.md` to keep the hot-path prompt compact.
+Run these maintenance commands from the repository root. Set `$TOOL = ".\bethesda_translate.py"` in PowerShell and replace `<game>` with the full game ID. Use [MCP](MCP_SETUP.md) for agent translation.
 
 ## Glossary lifecycle & decision store
 - Keep one glossary decision store per work folder at `state/glossary_decisions.json`. `glossary.json`, `GLOSSARY.md`, `glossary_conflicts.json`, and `glossary_components.json` are rebuilt as one derived revision from accepted record evidence and saved decisions. The revision marker is written last so a partial write is detected and repaired on the next publish or build.
@@ -11,13 +11,13 @@ Detailed reference moved out of `SKILL.md` to keep the hot-path prompt compact.
 
 ## Glossary review & rollback commands
 ```powershell
-python $TOOL glossary-review --work "<work>"
-python $TOOL glossary-review --work "<work>" --issue-id "<issue_id>" --action approve --translation "<перевод>" --author "<имя>" --reason "<обоснование>"
-python $TOOL glossary-component-review --work "<work>"
-python $TOOL glossary-component-review --work "<work>" --component-id "<component_id>" --action approve --translation "<форма>" --forms "<форма>" "<форма в контексте>" --author "<имя>" --reason "<обоснование>"
-python $TOOL glossary-history --work "<work>" [--batch-id "<batch_id>"]
-python $TOOL glossary-rollback --work "<work>" --batch-id "<batch_id>" [--apply]
-python $TOOL finalize "<mod.xml>" --work "<work>" --output "<work>\<mod_ru.xml>" [--clean] [--dry-run]
+python $TOOL --game <game> glossary-review --work "<work>"
+python $TOOL --game <game> glossary-review --work "<work>" --issue-id "<issue_id>" --action approve --translation "<перевод>" --author "<имя>" --reason "<обоснование>"
+python $TOOL --game <game> glossary-component-review --work "<work>"
+python $TOOL --game <game> glossary-component-review --work "<work>" --component-id "<component_id>" --action approve --translation "<форма>" --forms "<форма>" "<форма в контексте>" --author "<имя>" --reason "<обоснование>"
+python $TOOL --game <game> glossary-history --work "<work>" [--batch-id "<batch_id>"]
+python $TOOL --game <game> glossary-rollback --work "<work>" --batch-id "<batch_id>" [--apply]
+python $TOOL --game <game> finalize "<mod.xml>" --work "<work>" --output "<work>\<mod_ru.xml>" [--clean] [--dry-run]
 ```
 
 ## Re-indexing BDD (only if BDD changes)
@@ -32,9 +32,9 @@ python $TOOL --game <game> index-bdd --bdd "<path\to\BDD.eet>" --dump-xml "data\
 - **New EET export:** run `update-preview` against the previous work folder, then `update` without `--work`. The CLI selects `work\<logical_mod_key>` or `work\<logical_mod_key>_v2` and returns `target_work`. The previous work folder stays untouched.
 - Conflicts and rejected validations are saved to `<target_work>\update_conflicts.json`.
 ```powershell
-python $TOOL update-preview "<Mod_new-export.xml>" --previous-work "<previous_work>"
-python $TOOL update "<Mod_new-export.xml>" --previous-work "<previous_work>"
-python $TOOL progress --work "<target_work>" --json
+python $TOOL --game <game> update-preview "<Mod_new-export.xml>" --previous-work "<previous_work>"
+python $TOOL --game <game> update "<Mod_new-export.xml>" --previous-work "<previous_work>"
+python $TOOL --game <game> progress --work "<target_work>" --json
 ```
 
 ## Executor selection (`EET_TRANSLATOR_MODE`)

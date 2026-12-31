@@ -25,7 +25,7 @@ python bethesda_translate.py setup --agent <id> --allowed-root "<папка_с_X
 python bethesda_translate.py doctor --agent <id>
 ```
 
-Затем перезапустить клиент и проверить `bmt_engine_info` в чате.
+Переподключите сервер способом из таблицы. В чате вызовите `bmt_engine_info` и проверьте `bmt_doctor` для своей игры. После обновления сравните схему поиска с [контрактом MCP](../../contracts/mcp_tools.md).
 
 ## OpenCode: ветки 1.x и 2.x
 
@@ -55,7 +55,7 @@ python bethesda_translate.py doctor --agent <id>
 
 ```powershell
 python bethesda_translate.py doctor --json
-python bethesda_translate.py mcp --stdio   # ручной JSON-RPC прогон (не интерактив)
+python bethesda_translate.py mcp --stdio --allowed-root "D:\Mods"   # для клиента JSON-RPC
 ```
 
 Автоматические проверки: `tests/test_set_p0.py` (setup/doctor/probe),

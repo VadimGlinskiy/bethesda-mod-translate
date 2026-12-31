@@ -5,7 +5,4 @@
 - **Запрещено:** `«»`
 - **BDD:** `data/fallout3/bdd.sqlite` (архив в репо: `data/fallout3/BDD_Fallout3_EN-RU.xml.gz`)
 - **Скрипты:** поля `SCTX` (`INFO`, `PERK`, `QUST`, `REFR`, `SCPT`, `TERM`) — только для чтения.
-- **QA после `finalize`:**
-  ```powershell
-  modqa check "<out.xml>" --profile fallout3 --bdd "<repo>\data\fallout3\bdd.sqlite" --report json --output "<work>\qa.json" --quiet
-  ```
+- **Профиль ModQA:** `fallout3`. Путь к базе указан выше. См. [проверку после сборки](../SKILL.md#проверка-после-сборки).

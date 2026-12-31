@@ -1,44 +1,41 @@
 # Установка bethesda-mod-translate
 
-Один движок и один MCP-сервер для шести игр: Skyrim, Fallout 4, Fallout 3,
-Fallout New Vegas, Oblivion, Morrowind.
+Один сервер обслуживает Skyrim, Fallout 4, Fallout: New Vegas, Fallout 3, Oblivion и Morrowind. В запросе замените `D:\Mods` на папку с XML из ESP/ESM Translator.
 
-## Один копируемый блок (PowerShell)
+> Установи навык `bethesda-mod-translate` из https://github.com/VadimGlinskiy/bethesda-mod-translate для текущего клиента. Настрой MCP для XML из `D:\Mods`. Сохрани остальные серверы, настройки и проекты. Проверь установку и состояние баз всех шести игр. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
 
-```powershell
-cd "<путь_к_репозиторию>\bethesda-mod-translate"
-python bethesda_translate.py setup --agent <agent> --allowed-root "<папка_с_модами_XML>"
-python bethesda_translate.py doctor --agent <agent>
-```
+## Ручная установка
 
-- `<agent>`: `opencode`, `codex`, `claude-code`, `gemini-cli`, `antigravity`,
-  `qwen-code`, `vscode`, `copilot-cli`, `kiro`. Если клиент один — `--agent`
-  можно не указывать, установщик определит его сам; для нескольких клиентов
-  используйте `--agent <id>` или `--all`.
-- `<папка_с_модами_XML>` — корень, ниже которого лежат XML из ESP/ESM Translator
-  (например `D:\Projects\ESP`). MCP сможет читать только пути внутри этого корня
-  и собственного `work/`.
-- Установщик: находит runtime (EXE или Python 3.10+ без правки PATH), копирует
-  самодостаточный комплект навыка, делает резервную копию конфига, добавляет
-  MCP-сервер `bethesda-mod-translate` и проверяет `mcp --stdio`.
-
-После установки **перезапустите клиент** (или перезагрузите окно), затем в чате
-вызовите `bmt_engine_info`. Если инструментов `bmt_*` нет — см. диагностику ниже.
-
-Тот же сценарий одним запросом агенту:
-
-> Установи навык bethesda-mod-translate: запусти `python bethesda_translate.py setup --agent opencode --allowed-root "<папка_с_XML>"`, затем `doctor`, и скажи, что нужно перезапустить. После перезапуска проверь `bmt_engine_info` и статус BDD выбранной игры.
-
-## Что проверяет doctor
+Выберите идентификатор клиента из [таблицы](docs/install/README.md). Пример для OpenCode из папки с исходниками (Python 3.10+).
 
 ```powershell
-python bethesda_translate.py doctor --json
-python bethesda_translate.py --list-games
+python bethesda_translate.py setup --list --json
+python bethesda_translate.py setup --agent opencode --allowed-root "D:\Mods" --dry-run --json
+python bethesda_translate.py setup --agent opencode --allowed-root "D:\Mods" --json
+python bethesda_translate.py doctor --agent opencode --json
 ```
 
-Отдельно показаны статусы: runtime, регистрация MCP, комплект навыка, ответ
-сервера по stdio и шесть баз BDD (`ready` / `archive_available` / `indexing` /
-`missing` / `corrupted`).
+Для portable из каталога сборки замените `python bethesda_translate.py` на `.\bethesda-translate.exe`. В установленном навыке файл `engine.json` хранит путь `engine_root` и массив `engine_command`. Запускайте исполняемый файл и аргументы отдельно. Если пути недоступны, найдите рабочую копию движка до изменения настроек.
+
+- Поддерживаемые идентификаторы — `opencode`, `codex`, `claude-code`, `gemini-cli`, `antigravity`, `qwen-code`, `vscode`, `copilot-cli` и `kiro`.
+- Если найден только один клиент, можно опустить `--agent`. Для нескольких укажите `--agents codex,opencode`. Используйте `--all` только для установки во все обнаруженные клиенты.
+- Для внешнего work добавьте ещё один `--allowed-root` с его путём. Штатный work движка доступен автоматически. Не открывайте весь диск.
+- Установщик выбирает каталог клиента, копирует инструкции и карточки, делает резервную копию изменяемого конфига и регистрирует MCP. Сохраните каталог движка.
+
+## Проверка и обновление
+
+В `doctor --agent <id> --json` проверьте `runtime`, `clients.<id>.status`, `mcp_registered`, `skill` и `server_probe`. Общего `ok=true` недостаточно для подтверждения регистрации. Статус `server_verified` относится к тестовому процессу сервера. Поля `client_connected` и `session_verified` могут оставаться `unknown`.
+
+Переподключите MCP в клиенте и вызовите `bmt_engine_info` в чате. Проверьте `bmt_doctor` для выбранной игры. Для всех шести баз используйте `doctor --json` или `--list-games`. Ориентируйтесь на `bdd_status`. Поле `bdd_exists` в CLI может учитывать архив.
+
+```powershell
+python bethesda_translate.py setup --repair --agent opencode --allowed-root "D:\Mods"
+python bethesda_translate.py setup --upgrade --agent opencode --allowed-root "D:\Mods"
+```
+
+Выберите нужную команду. `--repair` восстанавливает подключение. Для `--upgrade` сначала получите совместимую версию движка и запустите команду из её папки. Установщик берёт комплект из текущего каталога движка или из указанного `--candidate`, сам обновления из сети не скачивает. При обновлении перечислите все нужные корни доступа. Сохраните прежнюю сборку до проверки новой.
+
+После обновления переподключите сервер. Сверьте путь запуска и [схемы инструментов](contracts/mcp_tools.md), включая `mode` у `bmt_glossary_lookup`. Если параметра нет, полностью перезапустите клиент и проверьте схему в новой сессии.
 
 ## Документация
 
@@ -56,8 +53,8 @@ python bethesda_translate.py --list-games
    `server_probe.status` (`server_verified`) и `clients.<agent>.mcp_registered`.
 2. Перезапустите клиент полностью: список инструментов MCP загружается на старте.
 3. В конфиге клиента должна быть ровно одна собственная запись с командой
-   `... mcp --stdio`. Дубликаты имён `bethesda-mod-translate` и
-   `bethesda_mod_translate` чинит:
+   `... mcp --stdio`. Если обнаружены дубликаты `bethesda-mod-translate` и
+   `bethesda_mod_translate`, запустите восстановление.
    ```powershell
    python bethesda_translate.py setup --repair --agent <agent>
    ```
@@ -77,25 +74,26 @@ python bethesda_translate.py --list-games
 
 ### Python / PATH
 
-- Установщик не зависит от PATH: ищет собранный EXE, текущий Python, затем
+- После запуска установщик ищет собранный EXE, текущий Python, затем
   `py -3`; стор-заглушка Windows Store отсеивается.
 - Если runtime `missing`: установите Python 3.10+ (или используйте portable-сборку
-  из SET-17) и передайте путь явно: `setup --runtime "C:\Python312\python.exe"`.
+  для Windows) и передайте путь явно: `setup --runtime "C:\Python312\python.exe"`.
 
 ### Неверный профиль игры / `UNKNOWN_GAME_PROFILE`
 
 - Допустимые id и алиасы: `skyrim` (`sky`,`sse`), `fallout4` (`fo4`),
   `fallout3` (`fo3`), `vegas` (`fnv`), `oblivion` (`obl`), `morrowind` (`mw`).
 - Игра в `--game`/`bmt_project_open` должна совпадать с `manifest.json` и таблицей
-  `meta` проекта; иначе doctor/open вернёт `GAME_PROFILE_MISMATCH` без изменения `work/`.
+  `meta` проекта; иначе открытие вернёт `GAME_PROFILE_MISMATCH` без изменения `work/`.
 
 ### BDD отсутствует / индексируется / повреждена
 
 - `missing`: положите архив `BDD_*.xml.gz` в `data/<game>/` (пути в `games/profiles.json`)
   и выполните индексацию: `python bethesda_translate.py --game <id> index-bdd`.
 - `archive_available`: архив есть, но `bdd.sqlite` ещё не собран — запустите
-  `index-bdd` или первый поиск (индекс создаётся локально).
-- `corrupted`: удалите `data/<game>/bdd.sqlite` и пересоберите из архива.
+  `python bethesda_translate.py --game <id> index-bdd` и повторите диагностику.
+- `indexing` — дождитесь окончания индексации. `ready` — индекс прошёл проверку.
+- `corrupted`: сохраните повреждённый индекс отдельно и пересоберите его из проверенного архива.
 
 ### Пути вне разрешённого корня (`forbidden_path`)
 
@@ -112,6 +110,6 @@ python bethesda_translate.py --list-games
   клиента), затем повторите setup.
 - `write_failed` / доступ запрещён: закройте редактор конфига и клиент, снимите
   атрибут «только для чтения», повторите.
-- Откатить установку: `python bethesda_translate.py setup --remove --agent <agent>`
+- Удалить интеграцию: `python bethesda_translate.py setup --remove --agent <agent>`
   (удаляются только записи установщика и его каталоги навыка; `work/`, BDD и
   глоссарии не трогаются).

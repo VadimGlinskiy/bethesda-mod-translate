@@ -1,38 +1,58 @@
 # Перевод модов Bethesda на русский
 
-`bethesda-mod-translate` переводит с английского на русский тексты из XML, выгруженного через ESP-ESM Translator. Поддерживаются Morrowind, Oblivion, Skyrim, Fallout 3, Fallout: New Vegas и Fallout 4.
+Навык переводит с английского на русский XML из ESP/ESM Translator для Skyrim, Oblivion, Morrowind, Fallout 3, Fallout: New Vegas и Fallout 4. Можно перевести весь мод или отдельные категории, продолжить работу после перерыва и перенести переводы на новую версию мода.
 
-По умолчанию переводит ваш агент. Ему нужен доступ к файлам и командам на компьютере. Для запуска из исходников нужен Python 3.10+. Отдельный ключ API или сервер модели для этого режима не требуется.
+Текст переводит ваш агент через локальный MCP-сервер. Ему нужен доступ к файлам и командам на компьютере. Отдельный API-ключ для движка не нужен. Архивы официальных баз локализации (BDD) для всех шести игр входят в репозиторий. При первом использовании движок создаёт индекс SQLite.
+
+**Статус версии.** Сборка `1.0.0-rc1` проходит проверку. Условия выпуска описаны в [отчёте о готовности](docs/RELEASE_1_0.md).
 
 ## Установка
 
-Перед тем как писать промпты на перевод, сделайте три шага один раз:
+Замените `D:\Mods` на папку с вашими экспортами XML и отправьте агенту один запрос.
 
-1. **Поставьте Python 3.10+**, если его ещё нет (Windows — в одну команду через встроенный `winget`, затем перезапустите терминал; при ручной установке с python.org отметьте **«Add python.exe to PATH»**):
+> Установи навык `bethesda-mod-translate` из https://github.com/VadimGlinskiy/bethesda-mod-translate для текущего клиента. Настрой MCP для XML из `D:\Mods`. Сохрани остальные серверы, настройки и проекты. Проверь установку и состояние баз всех шести игр. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
 
-   ```powershell
-   winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
-   ```
+Если клиент попросит подтвердить подключение, проверьте путь к движку. После перезапуска попросите агента проверить соединение в новом чате. Ответ `bmt_engine_info` подтверждает, что инструменты доступны в этой сессии.
 
-2. **Склонируйте репозиторий**:
+<details>
+<summary>Клиенты и ручная установка</summary>
 
-   ```powershell
-   git clone https://github.com/VadimGlinskiy/bethesda-mod-translate.git
-   ```
+Установщик знает девять клиентов. В таблице указаны идентификаторы для `setup --agent`. Проверку в вашей версии клиента выполняйте после установки.
 
-3. **Установите навык и MCP одной командой** (подробности и troubleshooting — в [INSTALL.md](INSTALL.md)):
+| Клиент | Идентификатор |
+|---|---|
+| Claude Code | `claude-code` |
+| Codex | `codex` |
+| Gemini CLI | `gemini-cli` |
+| OpenCode 1.x и 2.x | `opencode` |
+| Antigravity | `antigravity` |
+| Qwen Code | `qwen-code` |
+| VS Code | `vscode` |
+| GitHub Copilot CLI | `copilot-cli` |
+| Kiro | `kiro` |
 
-   ```powershell
-   cd "<путь_к_репо>\bethesda-mod-translate"
-   python bethesda_translate.py setup --agent opencode --allowed-root "<папка_с_XML>"
-   python bethesda_translate.py doctor --agent opencode
-   ```
+[Пути и способы переподключения](docs/CLIENTS.md) · [Установка и диагностика](INSTALL.md) · [Ручная регистрация MCP](docs/MCP_SETUP.md)
 
-   Идентификатор клиента: `opencode`, `codex`, `claude-code`, `gemini-cli`, `antigravity`, `qwen-code`, `vscode`, `copilot-cli`, `kiro` (или `--all`). Установщик сам находит Python/EXE, копирует комплект навыка в `~/.agents/skills/bethesda-mod-translate`, делает резервную копию конфига, прописывает MCP-сервер и проверяет stdio. После установки **перезапустите клиент** и вызовите `bmt_engine_info`.
+**Portable для Windows.** Если у вас есть готовая сборка, распакуйте её целиком. Из папки с EXE выполните команды для своего клиента. Отдельный Python не нужен.
 
-   Ручная копия `SKILL.md` + `references/` в `~/.agents/skills/bethesda-mod-translate/` остаётся запасным вариантом; ручная регистрация MCP описана в [docs/MCP_SETUP.md](docs/MCP_SETUP.md), пути всех клиентов — в [docs/CLIENTS.md](docs/CLIENTS.md).
+```powershell
+.\bethesda-translate.exe setup --agent opencode --allowed-root "D:\Mods"
+.\bethesda-translate.exe doctor --agent opencode --json
+```
 
-Официальные базы терминологии (BDD) для всех 6 игр уже лежат в репозитории (`data/<game>/BDD_*.xml.gz`) и распаковываются автоматически при первом запуске.
+**Из исходников.** Нужен Python 3.10 или новее. В Windows его можно установить через `winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements`. После установки откройте новый терминал. Если исходники уже есть, перейдите в их папку и пропустите клонирование.
+
+```powershell
+git clone https://github.com/VadimGlinskiy/bethesda-mod-translate.git
+cd bethesda-mod-translate
+python bethesda_translate.py setup --list
+python bethesda_translate.py setup --agent opencode --allowed-root "D:\Mods"
+python bethesda_translate.py doctor --agent opencode --json
+```
+
+Установщик выбирает каталог навыка для клиента, копирует инструкции и карточки игр, сохраняет резервную копию изменяемого конфига и проверяет запуск сервера. Сохраните папку движка по указанному при установке пути.
+
+</details>
 
 ## Первый перевод
 
@@ -76,7 +96,7 @@
 <details>
 <summary>Оценить объём работы или собрать глоссарий</summary>
 
-> Используй навык `bethesda-mod-translate`. Оцени объём перевода `D:\Mods\MyMod.xml` для Skyrim. Для нового мода используй `estimate`, для начатого — `progress`. Покажи объём по категориям и сколько осталось перевести. Перевод пока не начинай.
+> Используй навык `bethesda-mod-translate`. Оцени объём перевода `D:\Mods\MyMod.xml` для Skyrim. Для нового мода используй `bmt_estimate`, для начатого — `bmt_progress`. Покажи объём по категориям и сколько осталось перевести. Перевод пока не начинай.
 
 > Используй навык `bethesda-mod-translate`. Переведи сущности из `D:\Mods\MyMod.xml` для Skyrim и обнови глоссарий. Если он уже есть, сохрани утверждённые варианты. Покажи спорные названия. Диалоги пока не переводи.
 
@@ -87,11 +107,11 @@
 
 **Если файл тот же**
 
-> Используй навык `bethesda-mod-translate`. Найди проект `D:\Mods\MyMod.xml` для Skyrim, проверь `progress` и продолжи с незавершённых заданий. Не запускай `prepare` повторно.
+> Используй навык `bethesda-mod-translate`. Найди проект `D:\Mods\MyMod.xml` для Skyrim, проверь `bmt_progress` и продолжи с незавершённых заданий. Не запускай `prepare` повторно.
 
 **Если автор обновил мод**
 
-> Используй навык `bethesda-mod-translate`. Сравни новый экспорт `D:\Mods\MyMod_v2.xml` для Skyrim с проектом `work\MyMod` через `update-preview`. Перенеси совпавшие переводы через `update`. Переведи новые и изменённые строки, а неоднозначные совпадения покажи отдельно.
+> Используй навык `bethesda-mod-translate`. Сравни новый экспорт `D:\Mods\MyMod_v2.xml` для Skyrim с проектом `work\MyMod` через `bmt_update_preview`. Разрешаю служебную команду CLI `update` для переноса совпавших переводов. Переведи новые и изменённые строки, а неоднозначные совпадения покажи отдельно.
 
 </details>
 
@@ -100,7 +120,7 @@
 
 Память переводов (`main_tm.sqlite`) позволяет повторно использовать совпавшие строки. Глоссарий помогает сохранить имена и названия из основного мода.
 
-> Используй навык `bethesda-mod-translate`. Переведи `D:\Mods\DLC.xml` для Skyrim с учётом основного мода из `work\Main`. Если перевод DLC уже начат, продолжи его. Для нового проекта подключи глоссарий основного мода и память переводов. Если базы памяти ещё нет, создай её из `work\Main\Main_ru.xml` через `tm-import`.
+> Используй навык `bethesda-mod-translate`. Переведи `D:\Mods\DLC.xml` для Skyrim с учётом основного мода из `work\Main`. Если перевод DLC уже начат, продолжи его. Только для нового проекта разрешаю служебные команды CLI `tm-import` и `prepare`. Если базы памяти ещё нет, создай её из `work\Main\Main_ru.xml`. Подключи память переводов и глоссарий основного мода. Сам перевод выполняй через MCP.
 
 Вручную для нового DLC выполните из папки проекта следующие команды. Если база уже готова, пропустите первую.
 
@@ -120,9 +140,27 @@ python bethesda_translate.py --game skyrim prepare "D:\Mods\DLC.xml" --work "wor
 
 </details>
 
+<details>
+<summary>Проверить установку, восстановить MCP или обновить навык</summary>
+
+> Используй навык `bethesda-mod-translate`. Проверь установку, подключение MCP в этом чате и состояние баз всех шести игр. Ничего не меняй.
+
+> Восстанови подключение MCP для `bethesda-mod-translate` в текущем клиенте. Сохрани разрешённые папки, остальные серверы и рабочие проекты. Проверь результат.
+
+> Обнови `bethesda-mod-translate` и его MCP-сервер из официального репозитория. Сохрани локальные правки, базы и переводы. После переподключения проверь версию движка и доступные параметры инструментов.
+
+</details>
+
+<details>
+<summary>Сверить термин с официальной локализацией</summary>
+
+> Используй навык `bethesda-mod-translate`. Открой проект Oblivion `work\MyMod` только для чтения. Найди в BDD переводы Imperial City, Spellsword и Guard. Для неоднозначных названий покажи варианты и контекст. Не меняй проект.
+
+</details>
+
 ## Запуск из командной строки
 
-Команды выполняются из папки репозитория. Команда `--list-games` показывает, нашёл ли переводчик базу официальной локализации (`bdd.sqlite`). Путь можно указать в `games/profiles.json`, переменной `BDD_SOURCE` или параметре `--bdd`.
+Команды выполняются из папки репозитория. Команда `--list-games` показывает состояние BDD в `bdd_status`. `ready` означает готовый индекс, `archive_available` — наличие исходного архива. Путь можно указать в `games/profiles.json`, переменной `BDD_SOURCE` или параметре `--bdd`.
 
 <details>
 <summary>Перевод через CLI</summary>
@@ -185,6 +223,8 @@ python bethesda_translate.py mcp --stdio --allowed-root "D:\Mods"
 
 ## Документация
 
+- [INSTALL.md](INSTALL.md) — установка, обновление и восстановление MCP
+- [docs/INSTALL_LAYOUT.md](docs/INSTALL_LAYOUT.md) — расположение движка, баз и проектов
 - [SKILL.md](SKILL.md) — инструкция для агента
 - [docs/REFERENCE.md](docs/REFERENCE.md) — глоссарий, откат решений, переиндексация BDD, обновление версий модов
 - [docs/CONFIG.md](docs/CONFIG.md) — настройки локальной модели

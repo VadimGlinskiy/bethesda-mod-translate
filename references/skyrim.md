@@ -5,7 +5,4 @@
 - **Запрещено:** `ё`, `Ё`, `—`, `–`, `…`
 - **BDD:** `data/skyrim/bdd.sqlite` (архив в репо: `data/skyrim/BDD_SkyrimSE_EN-RU.xml.gz`)
 - **Скрипты:** поля `SCTX` (`INFO`, `PERK`, `QUST`, `REFR`, `SCPT`, `TERM`) — только для чтения.
-- **QA после `finalize`:**
-  ```powershell
-  modqa check "<out.xml>" --profile skyrim --bdd "<repo>\data\skyrim\bdd.sqlite" --report json --output "<work>\qa.json" --quiet
-  ```
+- **Профиль ModQA:** `skyrim`. Путь к базе указан выше. См. [проверку после сборки](../SKILL.md#проверка-после-сборки).

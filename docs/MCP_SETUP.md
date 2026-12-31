@@ -1,21 +1,23 @@
-# Подключение локального MCP-сервера `bethesda-mod-translate` (`WM-09`)
+# Подключение MCP
 
-MCP-сервер **обязателен** для перевода через агентов (CLI остаётся только для служебных команд и явного ручного режима). Один сервер обслуживает **все 6 игр Bethesda** (`skyrim`, `fallout4`, `fallout3`, `vegas`, `oblivion`, `morrowind`). Профиль игры передаётся явно в `bmt_project_start` / `bmt_project_open` / `bmt_project_inspect`.
+Для перевода агентом нужен локальный сервер `bethesda-mod-translate`. Один процесс поддерживает шесть игр. Передавайте профиль в `bmt_project_start`, `bmt_project_open` и `bmt_project_inspect`. CLI доступен для обслуживания и явно запрошенного ручного режима.
 
-## 1. Автоматическая установка и диагностика (`setup` / `doctor`)
+## Установка и проверка
 
-Рекомендуемый способ — встроенный установщик (копирует самодостаточный комплект навыка, делает резервную копию конфига, регистрирует MCP и проверяет `initialize` + `tools/list` + `bmt_engine_info` + `bmt_doctor`):
+[Установщик](../INSTALL.md) настраивает девять клиентов. Идентификаторы и каталоги приведены в [таблице клиентов](CLIENTS.md). Пример для Codex из папки движка.
 
 ```powershell
-python <path_to_repo>\bethesda_translate.py setup --list --json
-python <path_to_repo>\bethesda_translate.py setup --agent <opencode|codex|claude-code|gemini-cli> --allowed-root "<path_to_xml_dir>" --dry-run --json
-python <path_to_repo>\bethesda_translate.py setup --agent <opencode|codex|claude-code|gemini-cli> --allowed-root "<path_to_xml_dir>" --json
-python <path_to_repo>\bethesda_translate.py doctor --agent <opencode|codex|claude-code|gemini-cli> --json
+python bethesda_translate.py setup --list --json
+python bethesda_translate.py setup --agent codex --allowed-root "D:\Mods" --dry-run --json
+python bethesda_translate.py setup --agent codex --allowed-root "D:\Mods" --json
+python bethesda_translate.py doctor --agent codex --json
 ```
 
-Поддерживаемые P0-клиенты: `opencode` (автоопределение схем 1.x и 2.x), `codex`, `claude-code`, `gemini-cli`.
+Проверьте регистрацию в `clients.codex` и ответ `server_probe`. Установщик проверяет `initialize`, `tools/list`, `bmt_engine_info` и `bmt_doctor`. Для подтверждения подключения переподключите сервер и вызовите `bmt_engine_info` в чате. После обновления сравните видимые параметры с [контрактом](../contracts/mcp_tools.md). Если отсутствует `mode` у `bmt_glossary_lookup`, проверьте путь к EXE или скрипту и откройте новую сессию.
 
-## 2. Ручная регистрация в клиентах
+## Ручная регистрация в клиентах
+
+Изменяйте только запись этого сервера. В примерах замените `C:\Python312\python.exe` и пути к скрипту и XML на свои абсолютные пути. В JSON и строках TOML с двойными кавычками экранируйте обратную косую черту. Каждый аргумент передавайте отдельным элементом массива.
 
 ### Claude Code (`~/.claude.json`) и Gemini CLI (`~/.gemini/settings.json`)
 Используется универсальный формат `mcpServers` (см. секцию ниже).
@@ -23,7 +25,7 @@ python <path_to_repo>\bethesda_translate.py doctor --agent <opencode|codex|claud
 ### Codex (`~/.codex/config.toml`)
 ```toml
 [mcp_servers.bethesda_mod_translate]
-command = "python"
+command = "C:\\Python312\\python.exe"
 args = [
   "<path_to_repo>\\bethesda_translate.py",
   "mcp",
@@ -43,7 +45,7 @@ args = [
       "bethesda-mod-translate": {
         "type": "local",
         "command": [
-          "python",
+          "C:\\Python312\\python.exe",
           "<path_to_repo>\\bethesda_translate.py",
           "mcp",
           "--stdio",
@@ -55,14 +57,14 @@ args = [
   }
 }
 ```
-*(В старых минорных версиях OpenCode сервер указывается напрямую в `mcp["bethesda-mod-translate"]` без вложенного `servers`. Для portable EXE замените первые два элемента `command` на `"<path_to_repo>\\dist\\bethesda-translate\\bethesda-translate.exe"`.)*
+*(В OpenCode 2.x используйте пример выше. В конфигурациях 1.x с прямым ключом `mcp.<name>` сервер указывается напрямую в `mcp["bethesda-mod-translate"]` без вложенного `servers`. Для portable EXE замените первые два элемента `command` на `"<path_to_repo>\\dist\\bethesda-translate\\bethesda-translate.exe"`.)*
 
-### Antigravity (`~/.gemini/antigravity/mcp_config.json`) и универсальный JSON (`mcpServers`)
+### Antigravity (`~/.gemini/config/mcp_config.json`) и универсальный JSON (`mcpServers`)
 ```json
 {
   "mcpServers": {
     "bethesda-mod-translate": {
-      "command": "python",
+      "command": "C:\\Python312\\python.exe",
       "args": [
         "<path_to_repo>\\bethesda_translate.py",
         "mcp",
@@ -75,17 +77,10 @@ args = [
 }
 ```
 
-## 2. Проверка, обновление и удаление
+## Обслуживание и восстановление
 
-- **Диагностика (без клиента):** `python <path_to_repo>\bethesda_translate.py worker --stdio` (или `tests/test_wm07_mcp.py`). Наличие EXE само по себе **не** означает регистрацию в клиенте — проверяйте наличие инструментов `bmt_*` в текущей сессии.
-- **Повторная настройка:** меняйте только секцию `bethesda_mod_translate` / `"bethesda-mod-translate"`, не трогая остальные серверы.
-- **Удаление интеграции:** удалите только секцию конфигурации; папки `--work` и `bdd.sqlite` не затрагиваются.
-
-## 3. Безопасный переход MCP ↔ CLI после обрыва
-
-1. Для **нового** проекта используйте `bmt_project_start(game="<game>", xml_path="<mod.xml>", work_dir="<work>")` прямо через MCP.
-2. Для **просмотра** открывайте проект с `read_only: true` (`bmt_task_next` в этом режиме заблокирован). Для **перевода** открывайте с `read_only: false` и явно передавайте `game`.
-3. Вызовите `bmt_operation_status(op_id=...)` (или `progress`), чтобы убедиться, принята ли последняя задача.
-4. **Не** запускайте `prepare` повторно и **не** запрашивайте вторую задачу вместо потерянного ответа.
-5. Переключайте транспорт (`mcp` ↔ `cli`) только после сверки `state/project.sqlite` и `state/worker_ops.json` (если пользователь явно запросил CLI).
-6. В режиме агента (`agent`) транспорт никогда не обращается к внешним облачным моделям или провайдерам.
+- Используйте `doctor --agent <id> --json`. Команда `worker --stdio` проверяет другой протокол и не подтверждает подключение MCP.
+- Для ремонта, обновления и удаления следуйте [INSTALL.md](../INSTALL.md). Сохраняйте другие серверы, XML, work, базы и глоссарии.
+- Новый проект создавайте через `bmt_project_start`. Существующий открывайте через `bmt_project_open` с явной игрой и `read_only=true` для просмотра или `false` для перевода. В режиме просмотра выдача заданий заблокирована.
+- После обрыва вызовите `bmt_operation_status(op_id=...)` и `bmt_progress`. Журнал `worker_ops` хранится в `state/project.sqlite`. Старый `state/worker_ops.json` используется для миграции или резервного чтения. Не редактируйте журнал вручную.
+- Не повторяйте `prepare` и не запрашивайте второе задание взамен потерянного ответа. Переключайтесь на ручной CLI только по явной просьбе пользователя и после сверки состояния. В режиме агента не обращайтесь к внешним облачным моделям.

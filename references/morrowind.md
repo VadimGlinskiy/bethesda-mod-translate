@@ -5,7 +5,4 @@
 - **Запрещено:** `—`, `–`, `…`
 - **BDD:** `data/morrowind/bdd.sqlite` (архив в репо: `data/morrowind/BDD_Morrowind_EN-RU.xml.gz`)
 - **Скрипты:** `INFO.SCTX`, `INFO.BNAM`, `INFO.SCVR` — только для чтения.
-- **QA после `finalize`:**
-  ```powershell
-  modqa check "<out.xml>" --profile morrowind --bdd "<repo>\data\morrowind\bdd.sqlite" --report json --output "<work>\qa.json" --quiet
-  ```
+- **Профиль ModQA:** `morrowind`. Путь к базе указан выше. См. [проверку после сборки](../SKILL.md#проверка-после-сборки).

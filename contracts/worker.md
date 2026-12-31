@@ -3,11 +3,11 @@
 Transport: **JSON Lines (UTF-8)** over `stdin` / `stdout`.
 Diagnostics: **`stderr` only** (never print logs to `stdout`; never log secrets or full translations).
 
-Launch (CWD-independent):
+This interface is for direct JSON Lines clients. For agent tools use [MCP](mcp_tools.md) and `mcp --stdio` instead. Launch with the absolute path to your copy of the engine:
 ```powershell
-python D:\Projects\skills\bethesda-mod-translate\bethesda_translate.py worker --stdio
+python "D:\Tools\bethesda-mod-translate\bethesda_translate.py" worker --stdio
 # or portable EXE:
-D:\Projects\skills\bethesda-mod-translate\dist\bethesda-translate\bethesda-translate.exe worker --stdio
+& "D:\Tools\bethesda-translate\bethesda-translate.exe" worker --stdio
 ```
 
 ## Request
@@ -31,10 +31,17 @@ On error (worker stays alive for subsequent requests):
 - `health` — liveness, PID, active project generation, pause/cancel state.
 - `project.inspect` — strictly read-only inspection (`work_dir`, optional `xml_path`, `game`).
 - `project.open` — opens one active project on this session (`work_dir`, optional `xml_path`, `game`, `read_only`).
+- `project.start` — prepare and open a project with an optional `only` filter.
+- `estimate` / `update.preview` — estimate scope or compare an export with previous work.
 - `project.close` — closes active project and invalidates previous `generation`.
 - `progress` — read-only status of the active project.
 - `doctor` — read-only environment/BDD/manifest health check.
+- `glossary.lookup` — query the open project or BDD. Pass `mode="auto"` for routine searches. See [lookup modes](mcp_tools.md#lookup-and-task-compatibility).
+- `glossary.review` / `review.items` — review glossary decisions and project issues.
+- `repair.stale_temp` — preview interrupted temporary files by default. Removal requires an explicit `dry_run=false` on a writable project.
 - `task.next` — delegates to in-process queue/CLI (`pack_scenes`, `inline`, `worker`).
-- `task.submit` — delegates to in-process submission (`task_id`, `response_path` / `response`, `op_id`).
-- `finalize` — delegates to in-process finalize (`output_path`, `dry_run`).
+- `task.submit` — delegates to in-process submission (`task_id`, `response_path` / `response`, `op_id`, `next`). Worker clients can request `compact_ack=true` for a shorter acknowledgement.
+- `operation.status` — recover the outcome by `op_id` before retrying a submission.
+- `verify.output` — check output chunks and the assembled XML.
+- `finalize` — delegates to in-process finalize (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
 - `session.pause` / `session.resume` / `session.cancel` — safe-boundary session flags.

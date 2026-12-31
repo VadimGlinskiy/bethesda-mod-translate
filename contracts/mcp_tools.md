@@ -22,6 +22,13 @@ One shared MCP toolset serves all 6 Bethesda games (`game` is passed explicitly 
 16. `bmt_operation_status` — recovers persisted outcome of `op_id` after disconnect.
 17. `bmt_finalize` — pre-flight validated XML assembly (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
 
+## Lookup and task compatibility
+
+- Open a project first. `bmt_glossary_lookup` defaults to `source="glossary"` and `mode="full"`. For routine translation request `source="all"` and `mode="auto"` explicitly. Use `source="bdd"` for official localization only. Pass either `query` or up to 20 `queries`. Optional `grup` and `champ` apply to the entire batch and rank matching BDD contexts first.
+- `exact` restricts BDD results to exact matches. `auto` also considers normalized matches and falls back to broader search when neither exists. `examples` and `full` allow broader results. Inspect the returned status before treating an empty result as a missing term.
+- `only` is a project-start option. `bmt_task_next` cannot narrow a wider queue by category. `bmt_project_start` already opens the project. Check progress before continuing existing work.
+- Use only parameters advertised by the connected server. `compact_ack` is a Worker option outside the current MCP input schema. If `mode` is missing from the lookup schema after an upgrade, check the configured executable and reconnect the client.
+
 ## Payload Delivery Tiers (`TOK-02`)
 
 Every task/lookup separates data into three tiers so nothing critical is ever dropped:
