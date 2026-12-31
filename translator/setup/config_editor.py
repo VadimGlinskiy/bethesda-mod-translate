@@ -88,6 +88,19 @@ def _atomic_write_text(path: Path, text: str, *, expected_sha256: str | None = N
         raise
 
 
+def _safe_atomic_write(path: Path, text: str, expected_sha256: str | None) -> dict[str, Any] | None:
+    """Atomic write that converts OS/permission failures into an error dict (SET-20)."""
+    try:
+        _atomic_write_text(path, text, expected_sha256=expected_sha256)
+        return None
+    except OSError as exc:
+        return {
+            "ok": False,
+            "error": {"code": "write_failed", "message": f"{type(exc).__name__}: {exc}"},
+            "path": str(path),
+        }
+
+
 def _is_owned_command(cmd: Any) -> bool:
     blob = " ".join(str(x) for x in cmd) if isinstance(cmd, list) else str(cmd or "")
     low = blob.lower()
@@ -188,7 +201,9 @@ def update_toml_mcp(
     if dry_run:
         return {"ok": True, "dry_run": True, "changed": changed, "path": str(path), "server_name": server_name}
     if changed:
-        _atomic_write_text(path, updated, expected_sha256=before_sha)
+        write_err = _safe_atomic_write(path, updated, before_sha)
+        if write_err is not None:
+            return write_err
     return {"ok": True, "dry_run": False, "changed": changed, "path": str(path), "server_name": server_name}
 
 
@@ -294,7 +309,9 @@ def update_jsonc_mcp(
     if dry_run:
         return {"ok": True, "dry_run": True, "changed": changed, "path": str(path), "schema": effective_mode, "server_name": target_key}
     if changed:
-        _atomic_write_text(path, rendered, expected_sha256=before_sha)
+        write_err = _safe_atomic_write(path, rendered, before_sha)
+        if write_err is not None:
+            return write_err
     return {"ok": True, "dry_run": False, "changed": changed, "path": str(path), "schema": effective_mode, "server_name": target_key}
 
 
@@ -376,7 +393,9 @@ def remove_jsonc_mcp(
     nl = _detect_newline(text)
     if nl == "\r\n":
         rendered = rendered.replace("\n", "\r\n")
-    _atomic_write_text(p, rendered, expected_sha256=before_sha)
+    write_err = _safe_atomic_write(p, rendered, before_sha)
+    if write_err is not None:
+        return write_err
     return {"ok": True, "dry_run": False, "changed": True, "path": str(p), "removed": sorted(set(removed))}
 
 
@@ -430,7 +449,9 @@ def remove_toml_mcp(
 
     if dry_run:
         return {"ok": True, "dry_run": True, "changed": True, "path": str(p), "removed": removed}
-    _atomic_write_text(p, updated, expected_sha256=before_sha)
+    write_err = _safe_atomic_write(p, updated, before_sha)
+    if write_err is not None:
+        return write_err
     return {"ok": True, "dry_run": False, "changed": True, "path": str(p), "removed": removed}
 
 

@@ -61,6 +61,7 @@ def run_setup(
     home: Path | None = None,
     cwd: Path | None = None,
     env: dict[str, str] | None = None,
+    backup_root: Path | str | None = None,
 ) -> dict[str, Any]:
     """Install skill bundle, register MCP server, back up configs, and probe stdio."""
     root = Path(repo_root).resolve()
@@ -92,7 +93,7 @@ def run_setup(
         eff_roots = [str((root / "work").resolve())]
 
     mcp_argv = _build_mcp_argv(list(runtime.command), eff_roots)
-    backup_root = root / "work" / ".setup_backups"
+    backups_dir = Path(backup_root) if backup_root else root / "work" / ".setup_backups"
     results: dict[str, Any] = {}
     all_ok = True
 
@@ -104,7 +105,7 @@ def run_setup(
         # in the client's default root (FIX-02).
         skill_dir = select_skill_install_dir(paths)
 
-        tx = BackupTransaction(backup_root, client=cid)
+        tx = BackupTransaction(backups_dir, client=cid)
         if not dry_run:
             tx.snapshot_file(cfg_path)
 
