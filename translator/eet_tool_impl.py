@@ -573,13 +573,7 @@ def _translation_plan_summary(plan: dict) -> dict:
     }
 
 
-_ONLY_KIND_ALIASES = {
-    'entity': 'entity', 'entities': 'entity', 'ent': 'entity',
-    'script': 'script', 'scripts': 'script',
-    'quest': 'quest', 'quests': 'quest',
-    'book': 'book', 'books': 'book',
-    'dialogue': 'dialogue', 'dialogues': 'dialogue', 'dial': 'dialogue',
-}
+from translator.scope_filter import SCOPE_KIND_ALIASES as _ONLY_KIND_ALIASES
 
 
 def _parse_only_kinds(raw: str | None) -> set[str] | None:
