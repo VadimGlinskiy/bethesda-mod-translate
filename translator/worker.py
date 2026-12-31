@@ -390,7 +390,9 @@ class WorkerServer:
         action = str(params.get("action") or "export").strip().lower()
         if action == "export":
             out_file = str(params.get("file_path") or "").strip()
-            target = Path(out_file) if out_file else (sess.work_dir / "reports" / "review.jsonl")
+            target = Path(out_file) if out_file else (sess.work_dir / "reports" / "review_export.jsonl")
+            if target.resolve() == (sess.work_dir / "reports" / "review.jsonl").resolve():
+                raise WorkerError("bad_request", "file_path cannot overwrite source reports/review.jsonl")
             target.parent.mkdir(parents=True, exist_ok=True)
             args = ["export-review", "--work", str(sess.work_dir), "--output", str(target)]
             res = self._invoke_cli(args)

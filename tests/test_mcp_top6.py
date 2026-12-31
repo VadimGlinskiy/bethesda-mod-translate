@@ -92,6 +92,26 @@ class TestMcpTop6(unittest.TestCase):
             self.assertTrue(is_err)
             self.assertEqual(bad_rev["error"]["code"], "bad_request")
 
+            # Regression: bmt_review_items(export) must NOT overwrite source reports/review.jsonl
+            rev_log = wd / "reports" / "review.jsonl"
+            rev_log.parent.mkdir(parents=True, exist_ok=True)
+            seed_line = json.dumps({"idx": 0, "status": "review", "reason": "book_no_safe_boundary"}, ensure_ascii=False)
+            rev_log.write_text(seed_line + "\n", encoding="utf-8")
+            for call_id in (6, 7):
+                is_err, exp_body = _call_json(srv, out, call_id, "bmt_review_items", {"action": "export"})
+                self.assertFalse(is_err, exp_body)
+                self.assertEqual(exp_body["result"]["total"], 1, exp_body)
+                self.assertEqual(len(exp_body["result"]["items"]), 1, exp_body)
+                self.assertTrue(str(exp_body["result"]["file_path"]).endswith("review_export.jsonl"))
+                self.assertEqual(rev_log.read_text(encoding="utf-8").strip(), seed_line)
+
+            # Explicitly targeting source reports/review.jsonl must be refused without truncating it
+            is_err, bad_out = _call_json(
+                srv, out, 8, "bmt_review_items", {"action": "export", "file_path": str(rev_log)}
+            )
+            self.assertTrue(is_err, bad_out)
+            self.assertEqual(rev_log.read_text(encoding="utf-8").strip(), seed_line)
+
 
 if __name__ == "__main__":
     unittest.main()

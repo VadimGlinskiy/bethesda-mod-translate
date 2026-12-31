@@ -1266,6 +1266,9 @@ def cmd_export_review(tool, args) -> None:
     """Export pending review items into a portable JSONL file (P1.15, E3)."""
     work_dir = Path(args.work).resolve()
     out_path = Path(args.output).resolve()
+    review_log = (work_dir / 'reports' / 'review.jsonl').resolve()
+    if out_path == review_log:
+        tool._modern_fail(2, f'ARGUMENT ERROR: --output cannot overwrite source review log {review_log}')
     manifest, _, esps = agent_queue._load_project_context(tool, work_dir)
     pending = tool._read_pending_review_entries(work_dir)
     out_path.parent.mkdir(parents=True, exist_ok=True)
