@@ -1,4 +1,4 @@
-"""BMT-11 comparable benchmark across Python CLI, portable EXE, Worker, and MCP.
+"""Compare repeated calls through Python CLI, portable EXE, Worker, and MCP.
 
 Runs identical operations on identical synthetic copies (zero live LLM calls):
 - cold start / handshake
@@ -9,7 +9,7 @@ Runs identical operations on identical synthetic copies (zero live LLM calls):
 Reports PID count, median, p95, total ms, and MCP tools/list byte size / est. tokens.
 
 Run:
-    python scripts/bench_bmt11.py
+    python scripts/benchmark_runtime_calls.py
 """
 from __future__ import annotations
 
@@ -183,7 +183,7 @@ def _bench_mcp(exe: Path, work: Path, iterations: int = 5) -> dict[str, Any]:
 
 
 def main() -> int:
-    with tempfile.TemporaryDirectory(prefix="bmt11_") as td:
+    with tempfile.TemporaryDirectory(prefix="runtime-call-") as td:
         _, work = _prepare(Path(td))
         modes = [_bench_cli("python_source", [sys.executable, str(CLI_PY)], work)]
         if CLI_EXE.is_file():
@@ -192,18 +192,17 @@ def main() -> int:
             modes.append(_bench_mcp(CLI_EXE, work))
 
     report = {
-        "date": "2026-12-30",
         "os": f"{platform.system()} {platform.release()} ({platform.version()})",
         "python": platform.python_version(),
         "live_llm_calls": 0,
         "operations_per_mode": "5x (engine_info/list_games + progress) = 10 identical calls",
         "modes": modes,
     }
-    out = ROOT / "reports" / "bmt11_metrics.json"
+    out = ROOT / "reports" / "runtime_call_metrics.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    print(f"BMT11_SAVED: {out}")
+    print(f"SAVED: {out}")
     return 0
 
 

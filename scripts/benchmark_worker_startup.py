@@ -1,11 +1,11 @@
-"""WM-01 reproducible baseline benchmark for bethesda-mod-translate (CLI source vs portable EXE).
+"""Measure Python CLI and portable executable startup and cycle overhead.
 
 Measures startup/import overhead, per-step cycle latency (start -> progress -> next-task ->
 submit-task --next -> finalize --dry-run -> finalize), and process count on a deterministic
 synthetic fixture (zero live LLM calls, zero original mod modifications).
 
 Run:
-    python scripts/bench_wm01.py
+    python scripts/benchmark_worker_startup.py
 """
 from __future__ import annotations
 
@@ -66,12 +66,12 @@ def _measure_mode(label: str, base_cmd: list[str], game: str) -> dict[str, Any]:
     steps["info_ms"] = ms_info
     assert p_info.returncode == 0, f"{label} --info failed: {p_info.stderr}"
 
-    with tempfile.TemporaryDirectory(prefix=f"wm01_{label}_") as td:
+    with tempfile.TemporaryDirectory(prefix=f"worker-startup-{label}-") as td:
         tmp = Path(td)
-        xml = tmp / "wm01_synth.xml"
+        xml = tmp / "worker_startup_synth.xml"
         xml.write_text(SYNTH_XML, encoding="utf-8")
         work = tmp / "work"
-        out_xml = tmp / "wm01_out.xml"
+        out_xml = tmp / "worker_startup_out.xml"
 
         p_start, ms_start = _run_timed([*base_cmd, "--game", game, "start", str(xml), "--work", str(work)])
         processes += 1
@@ -169,7 +169,6 @@ def _measure_mode(label: str, base_cmd: list[str], game: str) -> dict[str, Any]:
 def main() -> int:
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.is_file() else {}
     report: dict[str, Any] = {
-        "date": "2026-12-30",
         "os": f"{platform.system()} {platform.release()} ({platform.version()})",
         "python": platform.python_version(),
         "core_version": manifest.get("core_version", "unknown"),
@@ -182,11 +181,11 @@ def main() -> int:
     if CLI_EXE.is_file():
         report["modes"].append(_measure_mode("portable_exe", [str(CLI_EXE)], "fallout4"))
 
-    out_json = ROOT / "work" / "wm01_baseline.json"
+    out_json = ROOT / "work" / "worker_startup_benchmark.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    print(f"WM01_BASELINE_SAVED: {out_json}")
+    print(f"SAVED: {out_json}")
     return 0
 
 

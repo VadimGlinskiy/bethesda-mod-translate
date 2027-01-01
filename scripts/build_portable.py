@@ -1,4 +1,4 @@
-"""SET-17: build a versioned, self-contained Windows portable package.
+"""Build a versioned, self-contained Windows portable package.
 
 Run with the interpreter that has PyInstaller (the project uses Python 3.12):
 
@@ -8,7 +8,7 @@ Outputs (all build output is git-ignored under release/ and dist/):
   release/BethesdaModTranslate-<ver>/...            assembled package
   release/BethesdaModTranslate-<ver>.zip            versioned archive
   release/SHA256SUMS.txt                            archive checksum
-  reports/set17_portable_build.json                 machine-readable report
+  reports/portable_build_report.json                machine-readable report
 
 The packaged EXE is rebuilt from the current source via build/bethesda-translate.spec.
 Only the six BDD *.xml.gz archives are shipped by default; built bdd.sqlite files
@@ -44,7 +44,7 @@ SKILL_FILES = [
 
 
 def log(msg: str) -> None:
-    print(f"[set17] {msg}", flush=True)
+    print(f"[portable] {msg}", flush=True)
 
 
 def sha256_file(path: Path) -> str:
@@ -249,8 +249,8 @@ def _mcp_smoke(exe: Path, timeout: float = 40.0) -> dict:
 
 
 def smoke_from_cyrillic_space_path(zip_path: Path, version: str) -> dict:
-    base = Path(tempfile.mkdtemp(prefix="set17_"))
-    extract_root = base / "Проверка SET17" / "пробелы и кириллица"
+    base = Path(tempfile.mkdtemp(prefix="portable-smoke-"))
+    extract_root = base / "Проверка сборки" / "пробелы и кириллица"
     extract_root.mkdir(parents=True)
     with zipfile.ZipFile(zip_path) as zf:
         zf.extractall(extract_root)
@@ -308,7 +308,7 @@ def main() -> int:
     )
     ap.add_argument(
         "--report-path",
-        default="reports/set17_portable_build.json",
+        default="reports/portable_build_report.json",
         help="write the machine-readable build report to this path",
     )
     args = ap.parse_args()
@@ -331,8 +331,6 @@ def main() -> int:
     smoke = smoke_from_cyrillic_space_path(zip_path, args.version)
 
     report = {
-        "task": "SET-17",
-        "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "version": args.version,
         "python": sys.version.split()[0],
         "zip": str(zip_path),

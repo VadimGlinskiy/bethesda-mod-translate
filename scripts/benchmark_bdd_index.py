@@ -1,4 +1,4 @@
-"""TOK-11 benchmark on real Oblivion BDD (51k rows): idx_lower vs LIKE vs temp FTS5.
+"""Compare indexed exact search, LIKE, and temporary FTS5 on Oblivion BDD.
 
 Leaves the source bdd.sqlite completely untouched; FTS5 is built in a temp dir.
 Reports build time, disk size, and query latencies only (no game text saved).
@@ -51,7 +51,7 @@ def main() -> int:
 
     fts_info: dict[str, object] = {"available": has_fts5}
     if has_fts5:
-        with tempfile.TemporaryDirectory(prefix="tok11_fts_") as td:
+        with tempfile.TemporaryDirectory(prefix="bdd-fts-") as td:
             fts_path = Path(td) / "fts.sqlite"
             dst = sqlite3.connect(str(fts_path))
             t0 = time.perf_counter()
@@ -77,7 +77,6 @@ def main() -> int:
     src.close()
     report = {
         "schema_version": 1,
-        "date": "2026-12-31",
         "python": platform.python_version(),
         "corpus": "oblivion_bdd",
         "row_count": row_count,
@@ -86,11 +85,11 @@ def main() -> int:
         "like_contains_5x_ms": like_ms,
         "fts5": fts_info,
     }
-    out = ROOT / "reports" / "tok11_bdd_search_bench.json"
+    out = ROOT / "reports" / "bdd_search_index_benchmark.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    print(f"TOK11_SAVED: {out}")
+    print(f"SAVED: {out}")
     return 0
 
 

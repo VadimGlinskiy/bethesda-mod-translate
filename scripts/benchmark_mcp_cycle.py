@@ -1,4 +1,4 @@
-"""TOK-01 reproducible baseline measurement for the full MCP translation cycle.
+"""Measure the full MCP translation cycle with a reproducible local baseline.
 
 Measures UTF-8 byte sizes and call latencies across:
 - initialize / tools/list (all current MCP tools)
@@ -7,7 +7,7 @@ Measures UTF-8 byte sizes and call latencies across:
 Strictly synthetic XML, zero live LLM calls, no private mod text saved.
 
 Run:
-    python scripts/bench_tok01_baseline.py
+    python scripts/benchmark_mcp_cycle.py
 """
 from __future__ import annotations
 
@@ -82,9 +82,9 @@ def _explain_bdd_queries(db_path: Path) -> dict[str, list[str]]:
 
 
 def main() -> int:
-    with tempfile.TemporaryDirectory(prefix="tok01_") as td:
+    with tempfile.TemporaryDirectory(prefix="mcp-cycle-") as td:
         base = Path(td)
-        xml = base / "tok01_synth.xml"
+        xml = base / "mcp_cycle_synth.xml"
         work = base / "work"
         xml.write_text(SYNTH_XML, encoding="utf-8")
 
@@ -134,7 +134,7 @@ def main() -> int:
             call("initialize", "initialize", {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {},
-                "clientInfo": {"name": "tok01-bench", "version": "1.0.0"},
+        "clientInfo": {"name": "mcp-cycle-benchmark", "version": "1.0.0"},
             })
             proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}) + "\n")
             proc.stdin.flush()
@@ -165,7 +165,7 @@ def main() -> int:
                     "name": "bmt_task_submit",
                     "arguments": {
                         "task_id": str(next_data["task_id"]),
-                        "op_id": "tok01_sub_1",
+                        "op_id": "cycle_submit_1",
                         "next": True,
                         "response": {
                             "task_id": str(next_data["task_id"]),
@@ -194,7 +194,6 @@ def main() -> int:
     obl_bdd = ROOT / "data" / "oblivion" / "bdd.sqlite"
     report = {
         "schema_version": 1,
-        "date": "2026-12-31",
         "os": f"{platform.system()} {platform.release()} ({platform.version()})",
         "python": platform.python_version(),
         "live_llm_calls": 0,
@@ -210,10 +209,10 @@ def main() -> int:
         "explain_query_plan_oblivion": _explain_bdd_queries(obl_bdd),
         "calls": measurements,
     }
-    out = ROOT / "reports" / "tok01_baseline.json"
+    out = ROOT / "reports" / "mcp_cycle_baseline.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"TOK01_SAVED: {out}")
+    print(f"SAVED: {out}")
     print(f"tools={tool_count} tools_list_bytes={report['tools_list_bytes']} total_resp_bytes={report['total_response_bytes']}")
     return 0
 

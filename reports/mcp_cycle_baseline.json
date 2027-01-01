@@ -1,6 +1,5 @@
 {
   "schema_version": 1,
-  "date": "2026-12-31",
   "os": "Windows 11 (10.0.26100)",
   "python": "3.15.2",
   "live_llm_calls": 0,

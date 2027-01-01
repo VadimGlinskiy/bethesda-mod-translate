@@ -1,6 +1,5 @@
 {
   "schema_version": 1,
-  "date": "2026-12-31",
   "python": "3.15.2",
   "corpus": "oblivion_bdd",
   "row_count": 51369,

@@ -1,71 +1,70 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-31",
-  "note": "Client x version x OS x install-method compatibility for bethesda-mod-translate. 'automated' = isolated adapter/stdio tests pass in this repo; 'docs-verified' = schema/path confirmed by official docs and/or real local config; 'live-pending' = real in-chat bmt_* call after client restart not yet run (SET-14). Do not mark 'verified' without a successful live run.",
+  "note": "Client, version, operating system, and install-method compatibility for bethesda-mod-translate. 'automated' means isolated adapter and stdio tests pass in this repository. 'docs-verified' means the schema or path was checked against official documentation or a local configuration. 'live-pending' means a real tool call after client restart has not been run. Do not mark a client verified without a successful live run.",
   "required_tools_source": "translator/setup/probe.py:REQUIRED_MCP_TOOLS",
   "os": ["windows-x64"],
   "clients": {
     "opencode": {
       "display_name": "OpenCode",
       "versions": [
-        {"line": "1.x", "last_good_version": "1.19.6", "verified_date": "2026-12-31", "install_method": "setup --agent opencode (schema opencode_v1 mcp.<name>)", "status": "docs-verified", "known_limitations": "JSONC with comments is not auto-rewritten; live bmt_* after restart pending SET-14.", "sources": ["https://opencode.ai/docs/skills"]},
-        {"line": "2.x", "last_good_version": "2.5.1", "verified_date": "2026-12-31", "install_method": "setup --agent opencode (schema opencode_v2 mcp.servers.<name>)", "status": "docs-verified", "known_limitations": "Skill discovery walks to filesystem root in v2 vs git worktree in v1; live call pending SET-14.", "sources": ["https://opencode.ai/v2/docs/skills"]}
+        {"line": "1.x", "last_good_version": "1.19.6", "install_method": "setup --agent opencode (schema opencode_v1 mcp.<name>)", "status": "docs-verified", "known_limitations": "JSONC with comments is not auto-rewritten; live bmt_* call after restart is pending.", "sources": ["https://opencode.ai/docs/skills"]},
+        {"line": "2.x", "last_good_version": "2.5.1", "install_method": "setup --agent opencode (schema opencode_v2 mcp.servers.<name>)", "status": "docs-verified", "known_limitations": "Skill discovery walks to filesystem root in v2 and the git worktree in v1; live call after restart is pending.", "sources": ["https://opencode.ai/v2/docs/skills"]}
       ],
       "recovery": "Run `python bethesda_translate.py setup --repair --agent opencode`; for JSONC comments register manually per docs/MCP_SETUP.md, then restart and call bmt_engine_info."
     },
     "codex": {
       "display_name": "OpenAI Codex CLI",
       "versions": [
-        {"line": "current", "last_good_version": "unknown (TOML schema verified)", "verified_date": "2026-12-31", "install_method": "setup --agent codex (config.toml [mcp_servers])", "status": "automated", "known_limitations": "Live tool call in a Codex session pending SET-08/14.", "sources": ["https://developers.openai.com/codex"]}
+        {"line": "current", "last_good_version": "unknown (TOML schema verified)", "install_method": "setup --agent codex (config.toml [mcp_servers])", "status": "automated", "known_limitations": "Live tool call in a Codex session is pending.", "sources": ["https://developers.openai.com/codex"]}
       ],
       "recovery": "Repair the TOML section with `setup --repair --agent codex`; restart Codex."
     },
     "claude-code": {
       "display_name": "Claude Code",
       "versions": [
-        {"line": "current", "last_good_version": "unknown", "verified_date": "2026-12-31", "install_method": "setup --agent claude-code (~/.claude.json mcpServers)", "status": "automated", "known_limitations": "Live call after restart pending SET-08/14.", "sources": ["https://docs.claude.com/en/docs/claude-code/mcp"]}
+        {"line": "current", "last_good_version": "unknown", "install_method": "setup --agent claude-code (~/.claude.json mcpServers)", "status": "automated", "known_limitations": "Live call after restart is pending.", "sources": ["https://docs.claude.com/en/docs/claude-code/mcp"]}
       ],
       "recovery": "Run `setup --repair --agent claude-code`, then /mcp reconnect or restart."
     },
     "gemini-cli": {
       "display_name": "Gemini CLI",
       "versions": [
-        {"line": "current", "last_good_version": "unknown", "verified_date": "2026-12-31", "install_method": "setup --agent gemini-cli (~/.gemini/settings.json mcpServers)", "status": "automated", "known_limitations": "Live call pending SET-08/14.", "sources": ["https://github.com/google-gemini/gemini-cli"]}
+        {"line": "current", "last_good_version": "unknown", "install_method": "setup --agent gemini-cli (~/.gemini/settings.json mcpServers)", "status": "automated", "known_limitations": "Live call is pending.", "sources": ["https://github.com/google-gemini/gemini-cli"]}
       ],
       "recovery": "Repair with setup --repair --agent gemini-cli; /mcp refresh."
     },
     "antigravity": {
       "display_name": "Google Antigravity",
       "versions": [
-        {"line": "2.0", "last_good_version": "2.0 (docs)", "verified_date": "2026-12-31", "install_method": "setup --agent antigravity (~/.gemini/config/mcp_config.json mcpServers)", "status": "docs-verified", "known_limitations": "Legacy ~/.gemini/antigravity/mcp_config.json is not the documented MCP path; workspace .agents/mcp_config.json blocked in Restricted Mode; live call pending SET-14.", "sources": ["https://antigravity.google/docs/mcp/", "https://antigravity.google/docs/skills.md"]}
+        {"line": "2.0", "last_good_version": "2.0 (docs)", "install_method": "setup --agent antigravity (~/.gemini/config/mcp_config.json mcpServers)", "status": "docs-verified", "known_limitations": "Legacy ~/.gemini/antigravity/mcp_config.json is not the documented MCP path; workspace .agents/mcp_config.json is blocked in Restricted Mode; live call is pending.", "sources": ["https://antigravity.google/docs/mcp/", "https://antigravity.google/docs/skills.md"]}
       ],
       "recovery": "Use the global ~/.gemini/config/mcp_config.json; /mcp Restart; trust the workspace."
     },
     "qwen-code": {
       "display_name": "Qwen Code CLI",
       "versions": [
-        {"line": "1.x", "last_good_version": "1.x (docs); main branch config drift", "verified_date": "2026-12-31", "install_method": "setup --agent qwen-code (~/.qwen/settings.json mcpServers)", "status": "docs-verified", "known_limitations": "Untrusted folder blocks ALL MCP (even user scope); run `qwen mcp approve bethesda-mod-translate`; project file differs (.mcp.json vs .qwen/settings.local.json) by version.", "sources": ["https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/mcp.md"]}
+        {"line": "1.x", "last_good_version": "1.x (docs); main branch config drift", "install_method": "setup --agent qwen-code (~/.qwen/settings.json mcpServers)", "status": "docs-verified", "known_limitations": "Untrusted folders block all MCP, including user scope; run `qwen mcp approve bethesda-mod-translate`; project config filename depends on version.", "sources": ["https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/mcp.md"]}
       ],
       "recovery": "Approve the server for the folder or open a trusted folder; restart; verify ~/.qwen/settings.json."
     },
     "vscode": {
       "display_name": "Visual Studio Code",
       "versions": [
-        {"line": "current", "last_good_version": "docs DateApproved 2026-12-15", "verified_date": "2026-12-31", "install_method": "setup --agent vscode (%APPDATA%/Code/User/mcp.json top-level servers)", "status": "docs-verified", "known_limitations": "Classic 'servers' local-harness format is labeled deprecated for the Copilot agent harness; new Copilot harness uses ~/.copilot/mcp-config.json (see copilot-cli). Restricted Mode blocks servers.", "sources": ["https://code.visualstudio.com/docs/agents/reference/mcp-configuration"]}
+        {"line": "current", "last_good_version": "current documentation", "install_method": "setup --agent vscode (%APPDATA%/Code/User/mcp.json top-level servers)", "status": "docs-verified", "known_limitations": "Classic 'servers' local-harness format is labeled deprecated for the Copilot agent harness; new Copilot harness uses ~/.copilot/mcp-config.json (see copilot-cli). Restricted Mode blocks servers.", "sources": ["https://code.visualstudio.com/docs/agents/reference/mcp-configuration"]}
       ],
       "recovery": "Use MCP: List Servers -> Restart; trust the workspace; if the Copilot harness ignores servers, register via copilot-cli adapter (~/.copilot/mcp-config.json)."
     },
     "copilot-cli": {
       "display_name": "GitHub Copilot CLI",
       "versions": [
-        {"line": "current", "last_good_version": "unknown (docs main 2026-12-31)", "verified_date": "2026-12-31", "install_method": "setup --agent copilot-cli (~/.copilot/mcp-config.json mcpServers type=local tools=[*])", "status": "docs-verified", "known_limitations": "Project .mcp.json/.github/mcp.json need folder trust; hand-edited config reconnect via /mcp or new session (hot reload not documented).", "sources": ["https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers"]}
+        {"line": "current", "last_good_version": "current documentation", "install_method": "setup --agent copilot-cli (~/.copilot/mcp-config.json mcpServers type=local tools=[*])", "status": "docs-verified", "known_limitations": "Project .mcp.json/.github/mcp.json need folder trust; hand-edited config reconnect via /mcp or new session (hot reload not documented).", "sources": ["https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers"]}
       ],
       "recovery": "Restart the session or /mcp; trust the folder; verify mcpServers entry in ~/.copilot/mcp-config.json."
     },
     "kiro": {
       "display_name": "Kiro",
       "versions": [
-        {"line": "IDE", "last_good_version": "1.7.76 (docs)", "verified_date": "2026-12-31", "install_method": "setup --agent kiro (~/.kiro/settings/mcp.json mcpServers)", "status": "docs-verified", "known_limitations": "MCP support must be enabled in settings; ${VAR} env approval popup; global mcp.json did not exist on the build machine (created by setup).", "sources": ["https://kiro.dev/docs/mcp/configuration/", "https://kiro.dev/docs/skills/"]}
+        {"line": "IDE", "last_good_version": "1.7.76 (docs)", "install_method": "setup --agent kiro (~/.kiro/settings/mcp.json mcpServers)", "status": "docs-verified", "known_limitations": "MCP support must be enabled in settings; ${VAR} env approval popup; global mcp.json did not exist on the build machine (created by setup).", "sources": ["https://kiro.dev/docs/mcp/configuration/", "https://kiro.dev/docs/skills/"]}
       ],
       "recovery": "Enable MCP in Kiro settings; save mcp.json to auto-reconnect; approve env vars."
     }

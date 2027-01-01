@@ -1,6 +1,6 @@
 # Сравнение времени CLI, Worker и MCP
 
-Дата: `2026-12-30` · Машиночитаемые данные: [bmt11_metrics.json](bmt11_metrics.json) · Скрипт: [bench_bmt11.py](../scripts/bench_bmt11.py).
+Данные замера: [runtime_call_metrics.json](runtime_call_metrics.json) · Скрипт: [benchmark_runtime_calls.py](../scripts/benchmark_runtime_calls.py).
 
 Предыдущая таблица в `baseline_metrics.json` сравнивала разные серии вызовов. Здесь все четыре режима прогнаны на одинаковой серии из 10 вызовов (`5× (engine_info/list_games + progress)`) поверх одной подготовленной копии проекта (`live_llm_calls: 0`).
 

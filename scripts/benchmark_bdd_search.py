@@ -1,12 +1,12 @@
-"""TOK-03 acceptance measurement: old substring LIKE vs priority BDD search.
+"""Compare substring search with priority-ordered BDD search.
 
 Measures the Oblivion acceptance terms from UNIFIED_TASKS.md and writes
-reports/tok03_bdd_search.json. The report contains only sizes, counts, tiers
+reports/bdd_search_metrics.json. The report contains only sizes, counts, tiers
 and GRUP/CHAMP metadata — never ORIGINAL/TRADUIT text (BDD content stays local).
 
 Run:
-    python scripts/bench_tok03_search.py
-    python scripts/bench_tok03_search.py --game skyrim
+    python scripts/benchmark_bdd_search.py
+    python scripts/benchmark_bdd_search.py --game skyrim
 """
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ def measure(db: Path, term: str) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--game", default="oblivion")
-    ap.add_argument("--out", default=str(ROOT / "reports" / "tok03_bdd_search.json"))
+    ap.add_argument("--out", default=str(ROOT / "reports" / "bdd_search_metrics.json"))
     args = ap.parse_args()
 
     profiles = load_profiles_json()
@@ -117,8 +117,6 @@ def main() -> int:
     terms = TERMS if args.game == "oblivion" else TERMS[:3]
     results = [measure(db, t) for t in terms]
     report = {
-        "task": "TOK-03",
-        "date": "2026-12-31",
         "python": sys.version.split()[0],
         "game": args.game,
         "bdd_path": str(db),

@@ -1,4 +1,4 @@
-"""SET-23: compatibility matrix validation and per-client release checks.
+"""Compatibility matrix validation and per-client release checks.
 
 Read-only. The checker never edits a client config; release/CI runs it against
 isolated copies or the real read-only profile. Every report names the client,
@@ -69,7 +69,7 @@ def validate_matrix(matrix: dict[str, Any] | None = None) -> list[str]:
                         problems.append(f"{cid}.versions[{i}] missing {field}")
         if not entry.get("recovery"):
             problems.append(f"{cid}: recovery text required")
-    # OpenCode must track both lines separately (SET-23).
+    # OpenCode must track both supported configuration lines separately.
     oc = clients.get("opencode", {})
     lines = {v.get("line") for v in oc.get("versions", []) if isinstance(v, dict)}
     if not any(str(x).startswith("1") for x in lines) or not any(str(x).startswith("2") for x in lines):
