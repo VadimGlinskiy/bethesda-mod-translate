@@ -116,6 +116,119 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "bmt_plugin_inspect",
+        "description": "Read-only inspection of a binary plugin through bethesda-plugin-core.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "plugin_path"],
+            "properties": {
+                "game": {"type": "string", "enum": ["morrowind", "oblivion", "fallout3", "vegas", "skyrim", "fallout4"]},
+                "plugin_path": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "bmt_plugin_start",
+        "description": "Extract a binary plugin and open its regular resumable BMT translation project.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "plugin_path", "work_dir", "encoding"],
+            "properties": {
+                "game": {"type": "string", "enum": ["morrowind", "oblivion", "fallout3", "vegas", "skyrim", "fallout4"]},
+                "plugin_path": {"type": "string"},
+                "work_dir": {"type": "string"},
+                "encoding": {"type": "string", "enum": ["utf8", "windows1251", "windows1252"]},
+                "only": {"type": "array", "items": {"type": "string"}},
+                "localized_tables": {"type": "array", "maxItems": 3, "items": {"type": "object", "required": ["kind", "source_path"], "properties": {"kind": {"type": "string", "enum": ["strings", "dlstrings", "ilstrings"]}, "source_path": {"type": "string"}}}},
+                "read_only": {"type": "boolean"},
+            },
+        },
+    },
+    {
+        "name": "bmt_plugin_migrate_xml",
+        "description": "Attach a binary plugin source to an existing XML work project after exact ordered row checks. Preserves its BMT progress and glossary, and refuses an ambiguous or changed projection.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "plugin_path", "work_dir", "encoding"],
+            "properties": {
+                "game": {"type": "string", "enum": ["morrowind", "oblivion", "fallout3", "vegas", "skyrim", "fallout4"]},
+                "plugin_path": {"type": "string"},
+                "work_dir": {"type": "string"},
+                "encoding": {"type": "string", "enum": ["utf8", "windows1251", "windows1252"]},
+                "localized_tables": {"type": "array", "maxItems": 3, "items": {"type": "object", "required": ["kind", "source_path"], "properties": {"kind": {"type": "string", "enum": ["strings", "dlstrings", "ilstrings"]}, "source_path": {"type": "string"}}}},
+            },
+        },
+    },
+    {
+        "name": "bmt_plugin_finalize",
+        "description": "Write BMT translations into a new plugin file, then verify exact authorized output bytes.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["output_path"],
+            "properties": {
+                "output_path": {"type": "string"},
+                "localized_outputs": {"type": "array", "maxItems": 3, "items": {"type": "object", "required": ["kind", "output_path"], "properties": {"kind": {"type": "string", "enum": ["strings", "dlstrings", "ilstrings"]}, "output_path": {"type": "string"}}}},
+            },
+        },
+    },
+    {
+        "name": "bmt_plugin_verify",
+        "description": "Validate a plugin file and optionally compare it with a binary package's expected output.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "plugin_path"],
+            "properties": {
+                "game": {"type": "string", "enum": ["morrowind", "oblivion", "fallout3", "vegas", "skyrim", "fallout4"]},
+                "plugin_path": {"type": "string"},
+                "baseline_path": {"type": "string"},
+                "package_path": {"type": "string"},
+                "localized_tables": {"type": "array", "maxItems": 3, "items": {"type": "object", "required": ["kind", "source_path", "output_path"], "properties": {"kind": {"type": "string", "enum": ["strings", "dlstrings", "ilstrings"]}, "source_path": {"type": "string"}, "output_path": {"type": "string"}}}},
+            },
+        },
+    },
+    {
+        "name": "bmt_plugin_diff",
+        "description": "Compare a plugin output with the exact result authorized by its translation package.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "baseline_path", "output_path", "package_path"],
+            "properties": {
+                "game": {"type": "string", "enum": ["morrowind", "oblivion", "fallout3", "vegas", "skyrim", "fallout4"]},
+                "baseline_path": {"type": "string"},
+                "output_path": {"type": "string"},
+                "package_path": {"type": "string"},
+                "localized_tables": {"type": "array", "maxItems": 3, "items": {"type": "object", "required": ["kind", "source_path", "output_path"], "properties": {"kind": {"type": "string", "enum": ["strings", "dlstrings", "ilstrings"]}, "source_path": {"type": "string"}, "output_path": {"type": "string"}}}},
+            },
+        },
+    },
+    {
+        "name": "bmt_plugin_update_preview",
+        "description": "Read-only projection diff for a new plugin version. It does not migrate translations or modify the work project.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_dir", "plugin_path"],
+            "properties": {
+                "work_dir": {"type": "string"},
+                "plugin_path": {"type": "string"},
+                "localized_tables": {"type": "array", "maxItems": 3, "items": {"type": "object", "required": ["kind", "source_path"], "properties": {"kind": {"type": "string", "enum": ["strings", "dlstrings", "ilstrings"]}, "source_path": {"type": "string"}}}},
+            },
+        },
+    },
+    {
+        "name": "bmt_plugin_update",
+        "description": "Create a separate work revision for an updated plugin and carry only translations accepted by the remap rules. Ambiguous matches are left in the new project's review queue.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_dir", "plugin_path"],
+            "properties": {
+                "work_dir": {"type": "string"},
+                "plugin_path": {"type": "string"},
+                "new_work_dir": {"type": "string"},
+                "localized_tables": {"type": "array", "maxItems": 3, "items": {"type": "object", "required": ["kind", "source_path"], "properties": {"kind": {"type": "string", "enum": ["strings", "dlstrings", "ilstrings"]}, "source_path": {"type": "string"}}}},
+            },
+        },
+    },
+    {
         "name": "bmt_estimate",
         "description": "Read-only volume estimate for a mod XML without starting a project.",
         "inputSchema": {
@@ -229,6 +342,14 @@ _TOOL_TO_METHOD: dict[str, str] = {
     "bmt_project_inspect": "project.inspect",
     "bmt_project_open": "project.open",
     "bmt_project_start": "project.start",
+    "bmt_plugin_inspect": "plugin.inspect",
+    "bmt_plugin_start": "plugin.start",
+    "bmt_plugin_migrate_xml": "plugin.migrate.xml",
+    "bmt_plugin_finalize": "plugin.finalize",
+    "bmt_plugin_verify": "plugin.verify",
+    "bmt_plugin_diff": "plugin.diff",
+    "bmt_plugin_update_preview": "plugin.update.preview",
+    "bmt_plugin_update": "plugin.update.apply",
     "bmt_project_close": "project.close",
     "bmt_progress": "progress",
     "bmt_doctor": "doctor",
@@ -277,13 +398,32 @@ class McpStdioServer:
     def _check_paths_allowed(self, args: dict[str, Any]) -> str | None:
         if not self.allowed_roots:
             return None
-        for key in ("work_dir", "xml_path", "response_path", "output_path", "previous_work", "file_path"):
+        for key in (
+            "work_dir", "xml_path", "response_path", "output_path", "previous_work", "file_path",
+            "plugin_path", "baseline_path", "package_path", "new_work_dir",
+        ):
             raw = args.get(key)
             if not raw:
                 continue
             resolved = Path(str(raw)).resolve()
             if not any(resolved == root or root in resolved.parents for root in self.allowed_roots):
                 return f"path outside allowed_roots for '{key}': {resolved} (add --allowed-root \"{resolved.parent}\")"
+        for collection_key in ("localized_tables", "localized_outputs"):
+            values = args.get(collection_key)
+            if values is None:
+                continue
+            if not isinstance(values, list):
+                return f"{collection_key} must be an array"
+            for index, item in enumerate(values):
+                if not isinstance(item, dict):
+                    return f"{collection_key}[{index}] must be an object"
+                for path_key in ("source_path", "output_path"):
+                    raw = item.get(path_key)
+                    if not raw:
+                        continue
+                    resolved = Path(str(raw)).resolve()
+                    if not any(resolved == root or root in resolved.parents for root in self.allowed_roots):
+                        return f"path outside allowed_roots for '{collection_key}[{index}].{path_key}': {resolved}"
         return None
 
     def _call_worker(self, method: str, params: dict[str, Any]) -> dict[str, Any]:

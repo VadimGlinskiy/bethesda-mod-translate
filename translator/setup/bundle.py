@@ -21,6 +21,7 @@ SKILL_BUNDLE_FILES: tuple[str, ...] = (
     "docs/CLIENTS.md",
     "docs/INSTALL_LAYOUT.md",
     "docs/install/README.md",
+    "docs/PLUGIN_WORKFLOW.md",
     "contracts/mcp_tools.md",
 )
 

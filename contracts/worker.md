@@ -44,9 +44,18 @@ On error (worker stays alive for subsequent requests):
 - `operation.status` — recover the outcome by `op_id` before retrying a submission.
 - `verify.output` — check output chunks and the assembled XML.
 - `finalize` — delegates to in-process finalize (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
+- `plugin.inspect` — read-only binary inspection through the configured Rust core (`game`, `plugin_path`).
+- `plugin.start` — extract plugin fields to a guarded EET projection, create/resume the normal BMT work project, and open it (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `only`, `localized_tables`).
+- `plugin.migrate.xml` — attach an existing XML work project to a binary source after exact ordered identity checks while preserving its existing work state (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `localized_tables`).
+- `plugin.finalize` — assemble approved BMT translations into a new plugin/table set and run exact core verification (`output_path`, optional `localized_outputs`).
+- `plugin.verify` / `plugin.diff` — validate or compare binary outputs against a baseline and projection package.
+- `plugin.update.preview` — read-only compare a new plugin version to an existing plugin project. It reports added, removed, changed and unchanged projection rows.
+- `plugin.update.apply` — create a new work revision for the supplied plugin version. It transfers only approved translations accepted by the Rust remap rules, copies compatible glossary decisions, and records ambiguous translated matches in the new project's mandatory review log.
 - `session.pause` / `session.resume` / `session.cancel` — safe-boundary session flags.
 
-## Temporary Category Filter (`only`, BMT-13)
+Plugin methods require a `bethesda-plugin-core` worker executable. Set `BETHESDA_PLUGIN_CORE_EXE` when it is not in the sibling core repository's `target/release` or `target/debug` directory. Project metadata binds the original plugin, package, XML projection and companion-table hashes. Queue issue and submission stop if any bound source changes.
+
+## Temporary Category Filter (`only`)
 Pass an optional non-empty array `only` (e.g. `["book"]`, `["book", "quest"]`) on `project.open`, `progress`, `task.next`, or `task.submit`.
 - Never modifies `manifest.json`, `project_id`, or prepared chunks.
 - `project.open` without `only` clears the session filter. Per-call `only` may only narrow the session scope.

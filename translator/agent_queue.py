@@ -2198,6 +2198,11 @@ def _issue_next_task(
 
 def cmd_next_task(tool, args) -> None:
     work_dir = Path(args.work).resolve()
+    from translator.plugin_project import PluginProjectError, assert_plugin_source_current
+    try:
+        assert_plugin_source_current(work_dir)
+    except PluginProjectError as ex:
+        tool._modern_fail(6, f'INCOMPATIBLE WORK: {ex}')
     inline_mode = str(getattr(args, 'inline', 'off') or 'off')
     inline_max_bytes = max(128, int(getattr(args, 'inline_max_bytes', 8192) or 8192))
     resp = _issue_next_task(tool, work_dir, args)
@@ -2487,6 +2492,11 @@ def _summarize_warnings(warnings_list: list[str]) -> dict[str, int]:
 
 def cmd_submit_task(tool, args) -> None:
     work_dir = Path(args.work).resolve()
+    from translator.plugin_project import PluginProjectError, assert_plugin_source_current
+    try:
+        assert_plugin_source_current(work_dir)
+    except PluginProjectError as ex:
+        tool._modern_fail(6, f'INCOMPATIBLE WORK: {ex}')
     raw_resp_arg = str(args.response)
     stdin_text: str | None = None
     canonical_answer_path: Path | None = None

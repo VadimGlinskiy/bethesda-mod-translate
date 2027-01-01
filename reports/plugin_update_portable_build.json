@@ -1,0 +1,104 @@
+{
+  "task": "SET-17",
+  "date": "2027-01-01T18:45:23Z",
+  "version": "1.0.0-rc9",
+  "python": "3.12.10",
+  "zip": "D:\\Projects\\skills\\bethesda-mod-translate\\release\\BethesdaModTranslate-1.0.0-rc9.zip",
+  "zip_bytes": 52275247,
+  "zip_sha256": "e31d1d3ad5ff91f87218518b17191fd67d3b207ff1bad6255a48b48e33869d2d",
+  "package_dir": "D:\\Projects\\skills\\bethesda-mod-translate\\release\\BethesdaModTranslate-1.0.0-rc9",
+  "assets": {
+    "dirs": [
+      "games",
+      "references",
+      "docs",
+      "contracts"
+    ],
+    "files": [
+      "SKILL.md",
+      "INSTALL.md",
+      "README.md",
+      "LICENSE"
+    ],
+    "bdd_archives": 6,
+    "bdd_sqlite": 0
+  },
+  "plugin_core": {
+    "executable": "bethesda-plugin-core.exe",
+    "version_source": "D:\\Projects\\skills\\bethesda-plugin-core\\target\\release\\bethesda-plugin-core.exe",
+    "license_files": 57
+  },
+  "bdd_bundled": true,
+  "sqlite_bundled": false,
+  "redistribution_note": "BDD are third-party 1C/Akella/Bethesda localization data; see packaging/REDISTRIBUTION.md",
+  "smoke": {
+    "extract_path_sample": "C:\\Users\\VADIM-~1\\AppData\\Local\\Temp\\set17_huc0t11d\\Проверка SET17\\пробелы и кириллица\\BethesdaModTranslate-1.0.0-rc9\\bethesda-translate",
+    "list_games_returncode": 0,
+    "game_count": 6,
+    "game_ids": [
+      "skyrim",
+      "fallout4",
+      "fallout3",
+      "vegas",
+      "oblivion",
+      "morrowind"
+    ],
+    "mcp": {
+      "server_name": "bethesda-mod-translate",
+      "tool_count": 25,
+      "tool_names": [
+        "bmt_doctor",
+        "bmt_engine_info",
+        "bmt_estimate",
+        "bmt_finalize",
+        "bmt_glossary_lookup",
+        "bmt_glossary_review",
+        "bmt_operation_status",
+        "bmt_plugin_diff",
+        "bmt_plugin_finalize",
+        "bmt_plugin_inspect",
+        "bmt_plugin_migrate_xml",
+        "bmt_plugin_start",
+        "bmt_plugin_update",
+        "bmt_plugin_update_preview",
+        "bmt_plugin_verify",
+        "bmt_progress",
+        "bmt_project_close",
+        "bmt_project_inspect",
+        "bmt_project_open",
+        "bmt_project_start",
+        "bmt_review_items",
+        "bmt_task_next",
+        "bmt_task_submit",
+        "bmt_update_preview",
+        "bmt_verify_output"
+      ],
+      "missing_required_tools": []
+    },
+    "plugin_core": {
+      "available": true,
+      "compatible": true,
+      "status": "ready",
+      "executable": "C:\\Users\\vadim-devops\\AppData\\Local\\Temp\\set17_huc0t11d\\Проверка SET17\\пробелы и кириллица\\BethesdaModTranslate-1.0.0-rc9\\bethesda-translate\\bethesda-plugin-core.exe",
+      "core_version": "0.1.0",
+      "protocol_version": 1,
+      "package_schema_version": 1,
+      "games": [
+        "fallout3",
+        "fallout4",
+        "morrowind",
+        "oblivion",
+        "skyrim",
+        "vegas"
+      ],
+      "features": {
+        "eet_projection": true,
+        "exact_output_diff": true,
+        "localized_string_tables": true,
+        "version_remap": true
+      },
+      "required_for": "direct ESP/ESM/ESL mode only"
+    }
+  },
+  "elapsed_s": 22.1
+}

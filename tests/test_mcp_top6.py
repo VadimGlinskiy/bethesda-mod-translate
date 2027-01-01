@@ -34,7 +34,7 @@ class TestMcpTop6(unittest.TestCase):
 
         tl = _rpc(srv, out, 1, "tools/list", {})
         names = [t["name"] for t in tl["result"]["tools"]]
-        self.assertEqual(len(names), 17)
+        self.assertEqual(len(names), 25)
         for expected in (
             "bmt_project_start",
             "bmt_estimate",
@@ -42,6 +42,7 @@ class TestMcpTop6(unittest.TestCase):
             "bmt_review_items",
             "bmt_glossary_review",
             "bmt_verify_output",
+            "bmt_plugin_update",
         ):
             self.assertIn(expected, names)
 
@@ -57,6 +58,8 @@ class TestMcpTop6(unittest.TestCase):
                 encoding="utf-8",
             )
             wd = root / "work"
+            srv.allowed_roots = [root.resolve()]
+            self.assertIsNotNone(srv._check_paths_allowed({"new_work_dir": str(root.parent / "outside-work")}))
 
             # bmt_project_start prepares & opens rw with --only book
             is_err, st_body = _call_json(

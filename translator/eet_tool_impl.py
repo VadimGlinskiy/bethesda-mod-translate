@@ -5198,6 +5198,150 @@ def cmd_finalize(args):
     if not summary['ok']:
         sys.exit(1)
 
+
+def _plugin_json_array(path: str | None, key: str) -> list[dict[str, Any]] | None:
+    if not path:
+        return None
+    try:
+        value = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError, UnicodeError) as ex:
+        raise ValueError(f'cannot read {key} JSON: {ex}') from ex
+    if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
+        raise ValueError(f'{key} JSON must contain an array of objects')
+    return value
+
+
+def cmd_plugin_inspect(args):
+    from translator.plugin_project import inspect_plugin
+    result = inspect_plugin(game=args.game, plugin_path=args.plugin_path, core_binary=args.core)
+    print(json.dumps({'ok': True, **result}, ensure_ascii=False, indent=2))
+
+
+def cmd_plugin_start(args):
+    from translator.plugin_project import PluginProjectError, plugin_project_lock, start_plugin_project
+    try:
+        tables = _plugin_json_array(args.localized_tables_json, 'localized_tables')
+        with plugin_project_lock(args.work):
+            result = start_plugin_project(
+                sys.modules[__name__],
+                game=args.game,
+                plugin_path=args.plugin_path,
+                work_dir=args.work,
+                encoding=args.encoding,
+                only=args.only,
+                localized_tables=tables,
+                core_binary=args.core,
+            )
+    except (PluginProjectError, ValueError) as ex:
+        print(json.dumps({'ok': False, 'error': str(ex)}, ensure_ascii=False, indent=2))
+        raise SystemExit(6 if 'changed' in str(ex).lower() or 'different' in str(ex).lower() else 3) from ex
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def cmd_plugin_migrate_xml(args):
+    from translator.plugin_project import PluginProjectError, migrate_xml_project_to_plugin, plugin_project_lock
+    try:
+        tables = _plugin_json_array(args.localized_tables_json, 'localized_tables')
+        with plugin_project_lock(args.work):
+            result = migrate_xml_project_to_plugin(
+                sys.modules[__name__],
+                game=args.game,
+                plugin_path=args.plugin_path,
+                work_dir=args.work,
+                encoding=args.encoding,
+                localized_tables=tables,
+                core_binary=args.core,
+            )
+    except (PluginProjectError, ValueError) as ex:
+        print(json.dumps({'ok': False, 'error': str(ex)}, ensure_ascii=False, indent=2))
+        raise SystemExit(6 if 'changed' in str(ex).lower() or 'different' in str(ex).lower() else 3) from ex
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def cmd_plugin_finalize(args):
+    from translator.plugin_project import PluginProjectError, finalize_plugin_project, plugin_project_lock
+    try:
+        tables = _plugin_json_array(args.localized_outputs_json, 'localized_outputs')
+        with plugin_project_lock(args.work):
+            result = finalize_plugin_project(
+                sys.modules[__name__],
+                work_dir=args.work,
+                output_path=args.output,
+                localized_outputs=tables,
+                core_binary=args.core,
+            )
+    except (PluginProjectError, ValueError) as ex:
+        print(json.dumps({'ok': False, 'error': str(ex)}, ensure_ascii=False, indent=2))
+        raise SystemExit(6 if 'changed' in str(ex).lower() or 'different' in str(ex).lower() else 3) from ex
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def cmd_plugin_verify(args):
+    from translator.plugin_project import verify_plugin
+    tables = _plugin_json_array(args.localized_tables_json, 'localized_tables')
+    result = verify_plugin(
+        game=args.game,
+        input_path=args.plugin_path,
+        baseline_path=args.baseline,
+        package_path=args.package,
+        localized_tables=tables,
+        core_binary=args.core,
+    )
+    print(json.dumps({'ok': True, **result}, ensure_ascii=False, indent=2))
+    if result.get('passed') is not True:
+        raise SystemExit(3)
+
+
+def cmd_plugin_diff(args):
+    from translator.plugin_project import diff_plugin
+    tables = _plugin_json_array(args.localized_tables_json, 'localized_tables')
+    result = diff_plugin(
+        game=args.game,
+        baseline_path=args.baseline,
+        output_path=args.output,
+        package_path=args.package,
+        localized_tables=tables,
+        core_binary=args.core,
+    )
+    print(json.dumps({'ok': True, **result}, ensure_ascii=False, indent=2))
+    if result.get('passed') is not True:
+        raise SystemExit(3)
+
+
+def cmd_plugin_update_preview(args):
+    from translator.plugin_project import PluginProjectError, preview_plugin_update
+    try:
+        tables = _plugin_json_array(args.localized_tables_json, 'localized_tables')
+        result = preview_plugin_update(
+            work_dir=args.work,
+            new_plugin_path=args.plugin_path,
+            localized_tables=tables,
+            core_binary=args.core,
+        )
+    except (PluginProjectError, ValueError) as ex:
+        print(json.dumps({'ok': False, 'error': str(ex)}, ensure_ascii=False, indent=2))
+        raise SystemExit(6 if 'changed' in str(ex).lower() or 'different' in str(ex).lower() else 3) from ex
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def cmd_plugin_update(args):
+    from translator.plugin_project import PluginProjectError, apply_plugin_update, plugin_project_lock
+    try:
+        tables = _plugin_json_array(args.localized_tables_json, 'localized_tables')
+        with plugin_project_lock(args.work):
+            result = apply_plugin_update(
+                sys.modules[__name__],
+                work_dir=args.work,
+                new_plugin_path=args.plugin_path,
+                new_work_dir=args.new_work,
+                localized_tables=tables,
+                core_binary=args.core,
+            )
+    except (PluginProjectError, ValueError) as ex:
+        print(json.dumps({'ok': False, 'error': str(ex)}, ensure_ascii=False, indent=2))
+        raise SystemExit(6 if 'changed' in str(ex).lower() or 'different' in str(ex).lower() else 3) from ex
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
 def main():
     for _stream in (sys.stdout, sys.stderr):
         if hasattr(_stream, 'reconfigure'):
@@ -5445,6 +5589,63 @@ def main():
     pfin.add_argument('--clean', action='store_true', help='run work-clean after verify-output')
     pfin.add_argument('--dry-run', action='store_true', help='preview without applying changes')
 
+    plugin_inspect = sub.add_parser('plugin-inspect', help='read-only inspection via bethesda-plugin-core')
+    plugin_inspect.add_argument('game', choices=['morrowind', 'oblivion', 'fallout3', 'vegas', 'skyrim', 'fallout4'])
+    plugin_inspect.add_argument('plugin_path')
+    plugin_inspect.add_argument('--core', default=None, help='bethesda-plugin-core executable; defaults to BETHESDA_PLUGIN_CORE_EXE')
+
+    plugin_start = sub.add_parser('plugin-start', help='extract a plugin and create or resume its normal BMT translation project')
+    plugin_start.add_argument('game', choices=['morrowind', 'oblivion', 'fallout3', 'vegas', 'skyrim', 'fallout4'])
+    plugin_start.add_argument('plugin_path')
+    plugin_start.add_argument('--work', required=True)
+    plugin_start.add_argument('--encoding', required=True, choices=['utf8', 'windows1251', 'windows1252'])
+    plugin_start.add_argument('--only', default=None, help='comma-separated BMT categories')
+    plugin_start.add_argument('--localized-tables-json', default=None, help='UTF-8 JSON array of {kind,source_path} objects')
+    plugin_start.add_argument('--core', default=None)
+
+    plugin_migrate = sub.add_parser('plugin-migrate-xml', help='attach a plugin source to an existing XML work project after exact row validation')
+    plugin_migrate.add_argument('game', choices=['morrowind', 'oblivion', 'fallout3', 'vegas', 'skyrim', 'fallout4'])
+    plugin_migrate.add_argument('plugin_path')
+    plugin_migrate.add_argument('--work', required=True)
+    plugin_migrate.add_argument('--encoding', required=True, choices=['utf8', 'windows1251', 'windows1252'])
+    plugin_migrate.add_argument('--localized-tables-json', default=None)
+    plugin_migrate.add_argument('--core', default=None)
+
+    plugin_finalize = sub.add_parser('plugin-finalize', help='assemble BMT translations and write a verified plugin copy')
+    plugin_finalize.add_argument('--work', required=True)
+    plugin_finalize.add_argument('--output', required=True)
+    plugin_finalize.add_argument('--localized-outputs-json', default=None, help='UTF-8 JSON array of {kind,output_path} objects')
+    plugin_finalize.add_argument('--core', default=None)
+
+    plugin_verify = sub.add_parser('plugin-verify', help='validate a plugin and optional package-derived expected output')
+    plugin_verify.add_argument('game', choices=['morrowind', 'oblivion', 'fallout3', 'vegas', 'skyrim', 'fallout4'])
+    plugin_verify.add_argument('plugin_path')
+    plugin_verify.add_argument('--baseline', default=None)
+    plugin_verify.add_argument('--package', default=None)
+    plugin_verify.add_argument('--localized-tables-json', default=None)
+    plugin_verify.add_argument('--core', default=None)
+
+    plugin_diff = sub.add_parser('plugin-diff', help='compare plugin output with the authorized patched result')
+    plugin_diff.add_argument('game', choices=['morrowind', 'oblivion', 'fallout3', 'vegas', 'skyrim', 'fallout4'])
+    plugin_diff.add_argument('--baseline', required=True)
+    plugin_diff.add_argument('--output', required=True)
+    plugin_diff.add_argument('--package', required=True)
+    plugin_diff.add_argument('--localized-tables-json', default=None)
+    plugin_diff.add_argument('--core', default=None)
+
+    plugin_update_preview = sub.add_parser('plugin-update-preview', help='read-only comparison of a new plugin version against an existing work project')
+    plugin_update_preview.add_argument('--work', required=True)
+    plugin_update_preview.add_argument('--plugin-path', required=True)
+    plugin_update_preview.add_argument('--localized-tables-json', default=None)
+    plugin_update_preview.add_argument('--core', default=None)
+
+    plugin_update = sub.add_parser('plugin-update', help='create a new work revision and carry proven translations to an updated plugin')
+    plugin_update.add_argument('--work', required=True)
+    plugin_update.add_argument('--plugin-path', required=True)
+    plugin_update.add_argument('--new-work', default=None, help='new work directory (default: sibling with source hash suffix)')
+    plugin_update.add_argument('--localized-tables-json', default=None)
+    plugin_update.add_argument('--core', default=None)
+
     args = p.parse_args()
     handlers = {
         'index-bdd': cmd_index_bdd,
@@ -5484,6 +5685,14 @@ def main():
         'start': cmd_start,
         'doctor': cmd_doctor,
         'finalize': cmd_finalize,
+        'plugin-inspect': cmd_plugin_inspect,
+        'plugin-start': cmd_plugin_start,
+        'plugin-migrate-xml': cmd_plugin_migrate_xml,
+        'plugin-finalize': cmd_plugin_finalize,
+        'plugin-verify': cmd_plugin_verify,
+        'plugin-diff': cmd_plugin_diff,
+        'plugin-update-preview': cmd_plugin_update_preview,
+        'plugin-update': cmd_plugin_update,
     }
     modern = args.cmd in ('estimate', 'translate', 'progress', 'next-task', 'submit-task', 'export-review', 'import-review', 'blind-sample', 'blind-score', 'update-preview', 'update', 'glossary-review', 'glossary-component-review') or args.cmd == 'apply'
     try:

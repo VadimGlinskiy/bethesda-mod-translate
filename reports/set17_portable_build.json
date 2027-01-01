@@ -1,11 +1,11 @@
 {
   "task": "SET-17",
-  "date": "2026-12-31T13:16:41Z",
+  "date": "2026-12-31T20:24:26Z",
   "version": "1.0.0",
   "python": "3.12.10",
   "zip": "D:\\Projects\\skills\\bethesda-mod-translate\\release\\BethesdaModTranslate-1.0.0.zip",
-  "zip_bytes": 51288091,
-  "zip_sha256": "3476b3564f92fa0d7f3d6a3925b6498a91573ceb9b7a960192cb8555ac50043d",
+  "zip_bytes": 51322955,
+  "zip_sha256": "67eb0f13ae6196e69f2e79181d65c01e78b1c3e4b589ed55b4622464f6a351b7",
   "package_dir": "D:\\Projects\\skills\\bethesda-mod-translate\\release\\BethesdaModTranslate-1.0.0",
   "assets": {
     "dirs": [
@@ -27,7 +27,7 @@
   "sqlite_bundled": false,
   "redistribution_note": "BDD are third-party 1C/Akella/Bethesda localization data; see packaging/REDISTRIBUTION.md",
   "smoke": {
-    "extract_path_sample": "C:\\Users\\VADIM-~1\\AppData\\Local\\Temp\\set17_mnk75c2e\\Проверка SET17\\пробелы и кириллица\\BethesdaModTranslate-1.0.0\\bethesda-translate",
+    "extract_path_sample": "C:\\Users\\VADIM-~1\\AppData\\Local\\Temp\\set17_00yeyexw\\Проверка SET17\\пробелы и кириллица\\BethesdaModTranslate-1.0.0\\bethesda-translate",
     "list_games_returncode": 0,
     "game_count": 6,
     "game_ids": [
@@ -44,5 +44,5 @@
       "has_engine_info": true
     }
   },
-  "elapsed_s": 13.6
+  "elapsed_s": 15.0
 }

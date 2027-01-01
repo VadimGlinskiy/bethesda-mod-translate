@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -38,7 +39,10 @@ def _snapshot_tree(root: Path) -> dict[str, tuple[str, int]]:
     return snap
 
 
-def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
+def _run_cli(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    process_env = os.environ.copy()
+    if env:
+        process_env.update(env)
     return subprocess.run(
         [sys.executable, str(CLI), "--game", "skyrim", *args],
         capture_output=True,
@@ -46,10 +50,33 @@ def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
         encoding="utf-8",
         errors="replace",
         check=False,
+        env=process_env,
     )
 
 
 class Core02And06Tests(unittest.TestCase):
+    def test_xml_start_and_finalize_work_without_plugin_core(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            xml_path = tmp_path / "mod.xml"
+            work_dir = tmp_path / "work"
+            out_xml = tmp_path / "translated.xml"
+            xml_path.write_text(EET4_TEMPLATE.format(original="Translated XML Item"), encoding="utf-8")
+            env = {"BETHESDA_PLUGIN_CORE_EXE": str(tmp_path / "missing-bethesda-plugin-core.exe")}
+
+            prep = _run_cli("start", str(xml_path), "--work", str(work_dir), env=env)
+            self.assertEqual(prep.returncode, 0, f"XML start failed without core:\n{prep.stdout}\n{prep.stderr}")
+            finalize = _run_cli(
+                "finalize", str(xml_path), "--work", str(work_dir), "--output", str(out_xml), env=env
+            )
+            self.assertEqual(
+                finalize.returncode,
+                0,
+                f"XML finalize failed without core:\n{finalize.stdout}\n{finalize.stderr}",
+            )
+            self.assertTrue(out_xml.is_file())
+            self.assertIn("Translated XML Item", out_xml.read_text(encoding="utf-8"))
+
     def test_start_rejects_mismatched_mod_without_modifying_work(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

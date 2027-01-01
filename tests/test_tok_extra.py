@@ -1,4 +1,4 @@
-"""Unit tests for TOK-25..TOK-30."""
+"""Unit tests for additional token helpers."""
 from __future__ import annotations
 
 import unittest
@@ -41,7 +41,7 @@ class TokExtraTests(unittest.TestCase):
 
     def test_tok27_measure_live_mcp_tools_overhead(self):
         report = measure_mcp_tools_overhead(TOOLS)
-        self.assertEqual(report["tool_count"], 17)
+        self.assertEqual(report["tool_count"], 25)
         self.assertGreater(report["total_bytes"], 3000)
         self.assertEqual(len(report["top_5"]), 5)
 

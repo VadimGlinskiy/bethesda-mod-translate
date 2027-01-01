@@ -90,7 +90,6 @@ python bethesda_translate.py mcp --stdio --allowed-root "D:\Mods"   # для к�
 ```
 
 Автоматические проверки: `tests/test_set_p0.py` (setup/doctor/probe),
-`tests/test_set15_lifecycle.py` (repair/upgrade/remove),
-`tests/test_set18_clients.py` (пять новых адаптеров),
-`tests/test_set20_install_matrix.py` (изоляция и сбои). Живой вызов в каждом
-клиенте после перезапуска — SET-14 и SET-23.
+Автотесты проверяют восстановление и обновление установки, адаптеры клиентов,
+изоляцию конфигураций и обработку сбоев. Живой вызов в каждом
+клиенте после перезапуска.

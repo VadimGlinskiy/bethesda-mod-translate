@@ -9,7 +9,6 @@
   "fixture": "synthetic_5_records_plus_londonworldspace_present",
   "london_worldspace_mb": 40.81,
   "live_llm_calls": 0,
-  "sources": ["docs/WM01_BASELINE.md", "docs/WM12_REPORT.md"],
   "modes": {
     "cli_python_source": {
       "process_spawns": 8,
