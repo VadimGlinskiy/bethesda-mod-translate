@@ -312,6 +312,9 @@ def resolve_update_work_dir(previous_work: str | Path, new_xml: str | Path) -> P
 
     previous_xml = str(previous_manifest.get('mod_xml') or previous_dir.name)
     previous_key = str(previous_manifest.get('logical_mod_key') or logical_mod_stem(previous_xml))
+    previous_source_sha = str(previous_manifest.get('source_xml_sha256') or '')
+    if not previous_source_sha and (previous_dir / 'orig_backup.xml').is_file():
+        previous_source_sha = _sha256_file(previous_dir / 'orig_backup.xml')
     new_key = logical_mod_stem(new_path)
     if previous_key.casefold() != new_key.casefold():
         raise ValueError(
@@ -325,6 +328,20 @@ def resolve_update_work_dir(previous_work: str | Path, new_xml: str | Path) -> P
     while True:
         candidate = base if index == 1 else base.with_name(f'{base.name}_v{index}')
         if candidate.resolve() == previous_dir:
+            index += 1
+            continue
+        request_path = candidate / 'state' / 'update_request.json'
+        if request_path.is_file():
+            try:
+                request = json.loads(request_path.read_text(encoding='utf-8'))
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+                request = None
+            if isinstance(request, dict) and (
+                Path(str(request.get('previous_work') or '')).resolve() == previous_dir
+                and request.get('previous_source_xml_sha256') == previous_source_sha
+                and request.get('new_source_xml_sha256') == new_sha
+            ):
+                return candidate.resolve()
             index += 1
             continue
         candidate_manifest_path = candidate / 'manifest.json'

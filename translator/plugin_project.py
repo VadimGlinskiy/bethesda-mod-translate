@@ -1834,6 +1834,8 @@ def apply_plugin_update(
     localized_tables: list[dict[str, Any]] | None = None,
     core_binary: str | Path | None = None,
 ) -> dict[str, Any]:
+    from translator.mod_update import logical_mod_stem
+
     work = Path(work_dir).expanduser().resolve()
     metadata = _read_plugin_meta(work)
     if metadata is None:
@@ -1885,6 +1887,8 @@ def apply_plugin_update(
         raise PluginProjectError("old BMT manifest has an invalid translation scope")
     request_marker = {
         "schema_version": 1,
+        "game": str(metadata.get("game") or ""),
+        "logical_mod_key": logical_mod_stem(new_source),
         "previous_work": str(work),
         "previous_source_sha256": str(metadata.get("source_sha256") or ""),
         "new_plugin_path": str(new_source),

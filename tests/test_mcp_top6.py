@@ -28,6 +28,43 @@ def _call_json(srv: McpStdioServer, out: io.StringIO, msg_id: int, name: str, ar
 
 
 class TestMcpTop6(unittest.TestCase):
+    def test_mcp_work_discover_selects_highest_numeric_revision(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mcp_work_discover_") as temporary:
+            root = Path(temporary).resolve()
+            work_root = root / "work"
+            work_root.mkdir()
+            source = root / "Example_ABCDEF12.xml"
+            source.write_text("<DocumentElement />", encoding="utf-8")
+            for name in ("Example_11111111", "Example", "Example_v2", "Example_v10"):
+                work = work_root / name
+                work.mkdir()
+                (work / "manifest.json").write_text(json.dumps({
+                    "game": "oblivion",
+                    "logical_mod_key": "Example",
+                    "mod_xml": str(source),
+                    "source_xml_sha256": "a" * 64,
+                }), encoding="utf-8")
+
+            out = io.StringIO()
+            srv = McpStdioServer(stdin=io.StringIO(), stdout=out, stderr=io.StringIO(), profiles=load_profiles_json())
+            srv.allowed_roots = [root]
+            is_err, result = _call_json(
+                srv,
+                out,
+                1,
+                "bmt_work_discover",
+                {
+                    "game": "oblivion",
+                    "source_path": str(source),
+                    "source_kind": "xml",
+                    "work_root": str(work_root),
+                },
+            )
+
+            self.assertFalse(is_err, result)
+            self.assertEqual(result["result"]["status"], "previous_project")
+            self.assertEqual(Path(result["result"]["selected_work_dir"]).name, "Example_v10")
+
     def test_mcp_update_creates_revision_and_preserves_previous_project(self) -> None:
         with tempfile.TemporaryDirectory(prefix="mcp_update_revision_") as temporary:
             root = Path(temporary).resolve()
@@ -102,6 +139,21 @@ class TestMcpTop6(unittest.TestCase):
                     self.assertEqual(resumed["result"]["target_work"], result["target_work"])
                     self.assertEqual(resumed["result"]["counts"], result["counts"])
                     self.assertEqual((work / "manifest.json").read_bytes(), old_manifest_bytes)
+                    is_err, discovered = _call_json(
+                        srv,
+                        out,
+                        5,
+                        "bmt_work_discover",
+                        {
+                            "game": game,
+                            "source_path": str(new_xml),
+                            "source_kind": "xml",
+                            "work_root": str(game_root / "work"),
+                        },
+                    )
+                    self.assertFalse(is_err, discovered)
+                    self.assertEqual(discovered["result"]["status"], "resume_project")
+                    self.assertEqual(discovered["result"]["resume_work_dir"], result["target_work"])
 
     def test_tools_list_and_batch_lookup_and_project_start(self) -> None:
         out = io.StringIO()
@@ -109,9 +161,10 @@ class TestMcpTop6(unittest.TestCase):
 
         tl = _rpc(srv, out, 1, "tools/list", {})
         names = [t["name"] for t in tl["result"]["tools"]]
-        self.assertEqual(len(names), 26)
+        self.assertEqual(len(names), 27)
         for expected in (
             "bmt_project_start",
+            "bmt_work_discover",
             "bmt_estimate",
             "bmt_update_preview",
             "bmt_update",

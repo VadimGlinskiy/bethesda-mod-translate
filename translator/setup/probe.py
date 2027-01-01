@@ -8,6 +8,7 @@ from typing import Any
 REQUIRED_MCP_TOOLS: frozenset[str] = frozenset({
     "bmt_engine_info",
     "bmt_project_inspect",
+    "bmt_work_discover",
     "bmt_project_open",
     "bmt_project_close",
     "bmt_progress",

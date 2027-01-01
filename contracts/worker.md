@@ -30,6 +30,7 @@ On error (worker stays alive for subsequent requests):
 - `engine.info` — protocol version, engine mode, supported games, capabilities.
 - `health` — liveness, PID, active project generation, pause/cancel state.
 - `project.inspect` — strictly read-only inspection (`work_dir`, optional `xml_path`, `game`).
+- `project.discover` — read-only latest-work selection by game, logical source name, numeric revision suffix, and recorded update ancestry (`game`, `source_path`, `source_kind`, optional `work_root`). Ambiguous results include candidates without selecting one.
 - `project.open` — opens one active project on this session (`work_dir`, optional `xml_path`, `game`, `read_only`).
 - `project.start` — prepare and open a project with an optional `only` filter.
 - `estimate` / `update.preview` — estimate scope or compare an export with previous work.

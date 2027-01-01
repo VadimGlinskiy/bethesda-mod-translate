@@ -2,34 +2,35 @@
 
 One shared MCP toolset serves all six Bethesda games. Project and plugin tools receive the game profile explicitly.
 
-## Current Tools (26)
+## Current Tools (27)
 
 1. `bmt_engine_info` — handshake info, supported games, `default_work_dir`, `existing_work_projects`, capabilities.
 2. `bmt_project_inspect` — read-only discovery (`work_dir`, optional `xml_path`, `game`).
-3. `bmt_project_open` — opens one active project on the session (`work_dir`, `xml_path`, `game`, `read_only`, optional temporary `only` filter array).
-4. `bmt_project_start` — prepares/starts a project (supports optional `only` filter) and opens it (`game`, `work_dir`, `xml_path`, `only`, `read_only`).
-5. `bmt_project_close` — closes active project and invalidates previous `generation`.
-6. `bmt_progress` — read-only progress snapshot including per-category statuses (`complete`, `in_progress`, `pending`, `blocked_review`) and optional temporary `only` summary.
-7. `bmt_doctor` — read-only engine diagnostics (`source_of_truth`, BDD status, stale `*.tmp` files).
-8. `bmt_estimate` — read-only volume estimate for a mod XML without starting a project (`game`, `xml_path`).
-9. `bmt_update_preview` — read-only diff preview of a new mod XML against a previous work directory (`game`, `xml_path`, `previous_work`).
-10. `bmt_update` — create or resume a new XML work revision, carrying validated unchanged translations and glossary decisions from the previous work directory. Returns the new `target_work` and update report (`game`, `xml_path`, `previous_work`, optional `new_work_dir`, optional `only`).
-11. `bmt_glossary_lookup` — bounded pointwise or batched (<= 20) lookup in glossary and/or official game BDD (`query`/`queries`, `source`: `glossary|bdd|all`, `mode`: `auto|exact|examples|full`, `limit<=50`).
-12. `bmt_glossary_review` — inspect or approve/resolve glossary term or component decisions (`kind`, `action`, `issue_id`/`component_id`, `translation`, `forms`, `author`, `reason`).
-13. `bmt_review_items` — export pending review items (with inline `items`) or import inline/file review decisions (`action`: `export|import`, `file_path`, `items`).
-14. `bmt_verify_output` — verify `out/*.json` chunks and optional final output XML for the active project (`xml_path`, `output_path`).
-15. `bmt_task_next` — issues next translation task (`pack_scenes`, `inline`, `worker`).
-16. `bmt_task_submit` — submits inline `response` dict **or** `response_path`, supports `worker`, `op_id` (idempotent replay), and `next=true` (combined submit + next).
-17. `bmt_operation_status` — recovers persisted outcome of `op_id` after disconnect.
-18. `bmt_finalize` — pre-flight validated XML assembly (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
-19. `bmt_plugin_inspect` — read-only parse and structural inspection of a binary plugin (`game`, `plugin_path`).
-20. `bmt_plugin_start` — extract and create/resume a normal BMT translation project from a plugin (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `only`, `localized_tables`).
-21. `bmt_plugin_migrate_xml` — attach an existing XML work project to a binary source using unique source-text matches, then unique record/field matches for changed-source reporting. Preserves its current BMT state and never transfers a translation across a changed source string (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `localized_tables`).
-22. `bmt_plugin_finalize` — write accepted translations into a separate plugin output and verify exact expected bytes (`output_path`, optional `localized_outputs`). Its response includes the final `projection_package_path` for an exact ModQA diff.
-23. `bmt_plugin_verify` — validate a plugin and optionally compare it with a baseline plus projection package.
-24. `bmt_plugin_diff` — compare an output with the authorized patched result from its projection package.
-25. `bmt_plugin_update_preview` — read-only compare a new plugin source with an existing work project.
-26. `bmt_plugin_update` — create or resume a separate work revision under the stable logical mod name, carrying only translations accepted by the core remap rules. Ambiguous matches are left in the new project's review queue. Parameters are `work_dir`, `plugin_path`, optional `new_work_dir`, and optional `localized_tables`.
+3. `bmt_work_discover` — read-only work selection by game, source kind, logical source name, exact source SHA-256, recorded update ancestry, and numeric revision suffix (`game`, `source_path`, `source_kind`, optional `work_root`). Exact source matches resume their matching project even when a higher revision exists. Ambiguous results include candidates and do not select one.
+4. `bmt_project_open` — opens one active project on the session (`work_dir`, `xml_path`, `game`, `read_only`, optional temporary `only` filter array).
+5. `bmt_project_start` — prepares/starts a project (supports optional `only` filter) and opens it (`game`, `work_dir`, `xml_path`, `only`, `read_only`).
+6. `bmt_project_close` — closes active project and invalidates previous `generation`.
+7. `bmt_progress` — read-only progress snapshot including per-category statuses (`complete`, `in_progress`, `pending`, `blocked_review`) and optional temporary `only` summary.
+8. `bmt_doctor` — read-only engine diagnostics (`source_of_truth`, BDD status, stale `*.tmp` files).
+9. `bmt_estimate` — read-only volume estimate for a mod XML without starting a project (`game`, `xml_path`).
+10. `bmt_update_preview` — read-only diff preview of a new mod XML against a previous work directory (`game`, `xml_path`, `previous_work`).
+11. `bmt_update` — create or resume a new XML work revision, carrying validated unchanged translations and glossary decisions from the previous work directory. Returns the new `target_work` and update report (`game`, `xml_path`, `previous_work`, optional `new_work_dir`, optional `only`).
+12. `bmt_glossary_lookup` — bounded pointwise or batched (<= 20) lookup in glossary and/or official game BDD (`query`/`queries`, `source`: `glossary|bdd|all`, `mode`: `auto|exact|examples|full`, `limit<=50`).
+13. `bmt_glossary_review` — inspect or approve/resolve glossary term or component decisions (`kind`, `action`, `issue_id`/`component_id`, `translation`, `forms`, `author`, `reason`).
+14. `bmt_review_items` — export pending review items (with inline `items`) or import inline/file review decisions (`action`: `export|import`, `file_path`, `items`).
+15. `bmt_verify_output` — verify `out/*.json` chunks and optional final output XML for the active project (`xml_path`, `output_path`).
+16. `bmt_task_next` — issues next translation task (`pack_scenes`, `inline`, `worker`).
+17. `bmt_task_submit` — submits inline `response` dict **or** `response_path`, supports `worker`, `op_id` (idempotent replay), and `next=true` (combined submit + next).
+18. `bmt_operation_status` — recovers persisted outcome of `op_id` after disconnect.
+19. `bmt_finalize` — pre-flight validated XML assembly (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
+20. `bmt_plugin_inspect` — read-only parse and structural inspection of a binary plugin (`game`, `plugin_path`).
+21. `bmt_plugin_start` — extract and create/resume a normal BMT translation project from a plugin (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `only`, `localized_tables`).
+22. `bmt_plugin_migrate_xml` — attach an existing XML work project to a binary source using unique source-text matches, then unique record/field matches for changed-source reporting. Preserves its current BMT state and never transfers a translation across a changed source string (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `localized_tables`).
+23. `bmt_plugin_finalize` — write accepted translations into a separate plugin output and verify exact expected bytes (`output_path`, optional `localized_outputs`). Its response includes the final `projection_package_path` for an exact ModQA diff.
+24. `bmt_plugin_verify` — validate a plugin and optionally compare it with a baseline plus projection package.
+25. `bmt_plugin_diff` — compare an output with the authorized patched result from its projection package.
+26. `bmt_plugin_update_preview` — read-only compare a new plugin source with an existing work project.
+27. `bmt_plugin_update` — create or resume a separate work revision under the stable logical mod name, carrying only translations accepted by the core remap rules. Ambiguous matches are left in the new project's review queue. Parameters are `work_dir`, `plugin_path`, optional `new_work_dir`, and optional `localized_tables`.
 
 Plugin tools require a built `bethesda-plugin-core` worker. BMT searches the sibling core checkout for a release/debug binary, then uses `BETHESDA_PLUGIN_CORE_EXE` when configured. The `encoding` field is mandatory because the byte encoding belongs to the actual plugin data and must not be inferred solely from its game. MCP path authorization covers plugin, baseline, package, output and nested localized-table paths.
 

@@ -36,6 +36,7 @@ CAPABILITIES = (
     "engine.info",
     "health",
     "project.inspect",
+    "project.discover",
     "project.open",
     "project.start",
     "project.close",
@@ -102,6 +103,7 @@ class WorkerServer:
             "engine.info": self._engine_info,
             "health": self._health,
             "project.inspect": self._project_inspect,
+            "project.discover": self._project_discover,
             "project.open": self._project_open,
             "project.start": self._project_start,
             "project.close": self._project_close,
@@ -147,10 +149,7 @@ class WorkerServer:
         req_proto = str(params.get("protocol_version") or PROTOCOL_VERSION)
         if req_proto.split(".")[0] != PROTOCOL_VERSION.split(".")[0]:
             raise WorkerError("incompatible_version", f"unsupported protocol_version: {req_proto}")
-        root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
-        if root.name == "bethesda-translate" and root.parent.name == "dist":
-            root = root.parents[1]
-        work_root = root / "work"
+        work_root = self._default_work_root()
         existing_works = (
             sorted(p.name for p in work_root.iterdir() if p.is_dir() and ((p / "manifest.json").is_file() or (p / "state" / "project.sqlite").is_file()))
             if work_root.is_dir()
@@ -169,6 +168,13 @@ class WorkerServer:
             "shared_paths": inspect_shared_paths(),
             "capabilities": list(CAPABILITIES),
         }
+
+    @staticmethod
+    def _default_work_root() -> Path:
+        root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
+        if root.name == "bethesda-translate" and root.parent.name == "dist":
+            root = root.parents[1]
+        return root / "work"
 
     def _health(self, _params: dict[str, Any]) -> dict[str, Any]:
         active = self.service.active
@@ -192,6 +198,25 @@ class WorkerServer:
             xml_path=params.get("xml_path") or None,
             game=str(params.get("game") or ""),
         )
+
+    def _project_discover(self, params: dict[str, Any]) -> dict[str, Any]:
+        from translator.work_revision import discover_latest_work_revision
+
+        source_path = str(params.get("source_path") or "").strip()
+        source_kind = str(params.get("source_kind") or "").strip()
+        game = str(params.get("game") or "").strip()
+        work_root = str(params.get("work_root") or "").strip() or self._default_work_root()
+        if not source_path or not source_kind or not game:
+            raise WorkerError("bad_request", "source_path, source_kind, and game are required")
+        try:
+            return discover_latest_work_revision(
+                work_root,
+                source_path,
+                game=game,
+                source_kind=source_kind,
+            )
+        except ValueError as exc:
+            raise WorkerError("bad_request", str(exc)) from exc
 
     def _project_open(self, params: dict[str, Any]) -> dict[str, Any]:
         wd = str(params.get("work_dir") or "").strip()

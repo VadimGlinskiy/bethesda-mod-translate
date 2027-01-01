@@ -4654,6 +4654,7 @@ def cmd_update(args):
         diff_mod_versions,
         extract_mod_records_from_esps,
         load_previous_work_snapshot,
+        logical_mod_stem,
         resolve_update_work_dir,
     )
 
@@ -4680,6 +4681,47 @@ def cmd_update(args):
 
     new_sha = _sha256_file(new_path)
     manifest_path = work_dir / 'manifest.json'
+    update_request_path = work_dir / 'state' / 'update_request.json'
+    if work_dir.exists() and not manifest_path.is_file() and not update_request_path.is_file() and any(work_dir.iterdir()):
+        _modern_fail(6, f'INCOMPATIBLE WORK: target directory is not an empty or recognized update revision: {work_dir}')
+    update_request = {
+        'schema_version': 1,
+        'game': GAME_ID,
+        'logical_mod_key': logical_mod_stem(new_path),
+        'previous_work': str(prev_dir),
+        'previous_source_xml_sha256': prev_meta['previous_source_xml_sha256'],
+        'new_source_path': str(new_path),
+        'new_source_xml_sha256': new_sha,
+        'status': 'pending',
+    }
+    if update_request_path.is_file():
+        try:
+            saved_request = json.loads(update_request_path.read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as ex:
+            _modern_fail(6, f'INCOMPATIBLE WORK: cannot read update request {update_request_path}: {ex}')
+        if not isinstance(saved_request, dict):
+            _modern_fail(6, f'INCOMPATIBLE WORK: update request must be a JSON object: {update_request_path}')
+        for key in ('previous_work', 'previous_source_xml_sha256', 'new_source_xml_sha256'):
+            if saved_request.get(key) != update_request[key]:
+                _modern_fail(6, f'INCOMPATIBLE WORK: update request does not match this source pair ({key}).')
+    elif manifest_path.is_file():
+        try:
+            saved_report = json.loads((work_dir / 'update_report.json').read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            saved_report = {}
+        saved_previous = saved_report.get('previous') if isinstance(saved_report, dict) else None
+        if (
+            not isinstance(saved_previous, dict)
+            or Path(str(saved_previous.get('previous_work') or '')).resolve() != prev_dir
+            or saved_report.get('new_source_xml_sha256') != new_sha
+        ):
+            _modern_fail(6, f'INCOMPATIBLE WORK: target directory is not a revision of {prev_dir}.')
+        update_request['status'] = 'complete'
+        update_request['report_path'] = str(work_dir / 'update_report.json')
+        _write_json_atomic(update_request_path, update_request)
+    else:
+        _write_json_atomic(update_request_path, update_request)
+
     if manifest_path.is_file():
         try:
             existing_manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
@@ -4779,6 +4821,9 @@ def cmd_update(args):
     }
     _write_json_atomic(manifest_path, manifest)
     _write_json_atomic(work_dir / 'update_report.json', report)
+    update_request['status'] = 'complete'
+    update_request['report_path'] = str(work_dir / 'update_report.json')
+    _write_json_atomic(update_request_path, update_request)
     _write_json_atomic(work_dir / 'update_conflicts.json', {
         'conflicts': carry.conflicts,
         'rejected': carry.rejected_validation,

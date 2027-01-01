@@ -14,7 +14,7 @@ from typing import Any, TextIO
 from translator.worker import WorkerServer
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "bethesda-mod-translate", "version": "1.0.0"}
+SERVER_INFO = {"name": "bethesda-mod-translate", "version": "1.0.2"}
 
 # Minimal, unambiguous toolset shared across all 6 games (game selected explicitly via parameter).
 TOOLS: list[dict[str, Any]] = [
@@ -33,6 +33,20 @@ TOOLS: list[dict[str, Any]] = [
                 "work_dir": {"type": "string"},
                 "xml_path": {"type": "string"},
                 "game": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "bmt_work_discover",
+        "description": "Read-only discovery of the latest matching XML or plugin work revision. Reports ambiguity instead of guessing.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "source_path", "source_kind"],
+            "properties": {
+                "game": {"type": "string"},
+                "source_path": {"type": "string"},
+                "source_kind": {"type": "string", "enum": ["xml", "plugin"]},
+                "work_root": {"type": "string"},
             },
         },
     },
@@ -355,6 +369,7 @@ TOOLS: list[dict[str, Any]] = [
 _TOOL_TO_METHOD: dict[str, str] = {
     "bmt_engine_info": "engine.info",
     "bmt_project_inspect": "project.inspect",
+    "bmt_work_discover": "project.discover",
     "bmt_project_open": "project.open",
     "bmt_project_start": "project.start",
     "bmt_plugin_inspect": "plugin.inspect",
@@ -416,7 +431,7 @@ class McpStdioServer:
             return None
         for key in (
             "work_dir", "xml_path", "response_path", "output_path", "previous_work", "file_path",
-            "plugin_path", "baseline_path", "package_path", "new_work_dir",
+            "plugin_path", "baseline_path", "package_path", "new_work_dir", "source_path", "work_root",
         ):
             raw = args.get(key)
             if not raw:
