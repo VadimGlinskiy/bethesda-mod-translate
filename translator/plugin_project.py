@@ -15,6 +15,7 @@ import sys
 import threading
 import tempfile
 import uuid
+from collections import defaultdict
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable
@@ -385,6 +386,16 @@ def assert_plugin_source_current(work_dir: str | Path) -> dict[str, Any] | None:
     source_xml = Path(str(metadata.get("source_xml_path") or ""))
     if not source_xml.is_file() or sha256_file(source_xml) != metadata.get("source_xml_sha256"):
         raise PluginProjectError("plugin EET projection changed or disappeared; task dispatch is blocked")
+    row_map_value = metadata.get("xml_row_map_path")
+    if row_map_value:
+        row_map = Path(str(row_map_value))
+        if not row_map.is_file() or sha256_file(row_map) != metadata.get("xml_row_map_sha256"):
+            raise PluginProjectError("XML-to-plugin row map changed or disappeared; task dispatch is blocked")
+        if (
+            metadata.get("xml_row_map_source_xml_sha256") != metadata.get("source_xml_sha256")
+            or metadata.get("xml_row_map_projection_sha256") != metadata.get("projection_package_sha256")
+        ):
+            raise PluginProjectError("XML-to-plugin row map is bound to different source data")
     for table in metadata.get("localized_tables", []):
         table_path = Path(str(table.get("source_path") or ""))
         if not table_path.is_file() or sha256_file(table_path) != table.get("source_sha256"):
@@ -630,6 +641,130 @@ def _write_bytes_no_replace(path: Path, value: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def _xml_projection_row_map(xml_rows: list[Any], projection_rows: list[Any]) -> list[dict[str, Any]]:
+    """Map plugin projection rows to EET rows without relying on row order.
+
+    Exact source-text matches are preferred. A unique record/field locator may
+    bind a changed source row for reporting, but it never authorizes carrying
+    its translation into the plugin.
+    """
+    def xml_value(row: Any, name: str) -> str:
+        value = row.findtext(name)
+        return value if isinstance(value, str) else ""
+
+    def projection_value(row: dict[str, Any], name: str) -> str:
+        value = row.get(name, "")
+        return "" if value is None else str(value)
+
+    exact_xml: dict[tuple[str, str, str, str], list[int]] = defaultdict(list)
+    exact_projection: dict[tuple[str, str, str, str], list[int]] = defaultdict(list)
+    locator_xml: dict[tuple[str, str, str, str], list[int]] = defaultdict(list)
+    locator_projection: dict[tuple[str, str, str, str], list[int]] = defaultdict(list)
+
+    def exact_key_from_xml(row: Any) -> tuple[str, str, str, str]:
+        return (xml_value(row, "GRUP").strip().upper(), xml_value(row, "ID").strip().upper(),
+                xml_value(row, "CHAMP").strip().upper(), xml_value(row, "ORIGINAL"))
+
+    def exact_key_from_projection(row: dict[str, Any]) -> tuple[str, str, str, str]:
+        return (projection_value(row, "grup").strip().upper(), projection_value(row, "id").strip().upper(),
+                projection_value(row, "champ").strip().upper(), projection_value(row, "original"))
+
+    def locator_key_from_xml(row: Any) -> tuple[str, str, str, str]:
+        return (xml_value(row, "GRUP").strip().upper(), xml_value(row, "ID").strip().upper(),
+                xml_value(row, "CHAMP").strip().upper(), xml_value(row, "INDEX").strip())
+
+    def locator_key_from_projection(row: dict[str, Any]) -> tuple[str, str, str, str]:
+        return (projection_value(row, "grup").strip().upper(), projection_value(row, "id").strip().upper(),
+                projection_value(row, "champ").strip().upper(), projection_value(row, "index").strip())
+
+    for index, row in enumerate(xml_rows):
+        exact_xml[exact_key_from_xml(row)].append(index)
+        locator_xml[locator_key_from_xml(row)].append(index)
+    for index, row in enumerate(projection_rows):
+        if not isinstance(row, dict):
+            raise PluginProjectError(f"invalid projection row at index {index}")
+        exact_projection[exact_key_from_projection(row)].append(index)
+        locator_projection[locator_key_from_projection(row)].append(index)
+
+    mapping: list[dict[str, Any] | None] = [None] * len(projection_rows)
+    used_xml: set[int] = set()
+    for key in exact_projection.keys() & exact_xml.keys():
+        projection_indices = exact_projection[key]
+        xml_indices = exact_xml[key]
+        if len(projection_indices) == 1 and len(xml_indices) == 1:
+            projection_index, xml_index = projection_indices[0], xml_indices[0]
+            mapping[projection_index] = {
+                "projection_index": projection_index,
+                "xml_index": xml_index,
+                "match": "exact_source",
+            }
+            used_xml.add(xml_index)
+
+    for key in locator_projection.keys() & locator_xml.keys():
+        projection_indices = [i for i in locator_projection[key] if mapping[i] is None]
+        xml_indices = [i for i in locator_xml[key] if i not in used_xml]
+        if len(projection_indices) != 1 or len(xml_indices) != 1:
+            continue
+        projection_index, xml_index = projection_indices[0], xml_indices[0]
+        same_source = exact_key_from_projection(projection_rows[projection_index]) == exact_key_from_xml(xml_rows[xml_index])
+        mapping[projection_index] = {
+            "projection_index": projection_index,
+            "xml_index": xml_index,
+            "match": "exact_source" if same_source else "source_changed",
+        }
+        used_xml.add(xml_index)
+
+    return [value or {"projection_index": index, "xml_index": None, "match": "unmatched"}
+            for index, value in enumerate(mapping)]
+
+
+def _load_xml_projection_row_map(metadata: dict[str, Any], projection_count: int) -> list[dict[str, Any]]:
+    raw_path = metadata.get("xml_row_map_path")
+    if not raw_path:
+        return [
+            {"projection_index": index, "xml_index": index, "match": "exact_source"}
+            for index in range(projection_count)
+        ]
+    path = Path(str(raw_path)).resolve()
+    if not path.is_file() or sha256_file(path) != metadata.get("xml_row_map_sha256"):
+        raise PluginProjectError("XML-to-plugin row map is missing or changed")
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeError) as exc:
+        raise PluginProjectError(f"cannot read XML-to-plugin row map: {exc}") from exc
+    mappings = payload.get("rows") if isinstance(payload, dict) else None
+    if (
+        not isinstance(payload, dict)
+        or payload.get("source_xml_sha256") != metadata.get("source_xml_sha256")
+        or payload.get("source_xml_sha256") != metadata.get("xml_row_map_source_xml_sha256")
+        or payload.get("projection_package_sha256") != metadata.get("projection_package_sha256")
+        or payload.get("projection_package_sha256") != metadata.get("xml_row_map_projection_sha256")
+    ):
+        raise PluginProjectError("XML-to-plugin row map is bound to different source data")
+    if not isinstance(mappings, list) or len(mappings) != projection_count:
+        raise PluginProjectError("XML-to-plugin row map has an invalid row count")
+    seen_projection: set[int] = set()
+    seen_xml: set[int] = set()
+    for index, row in enumerate(mappings):
+        if not isinstance(row, dict) or row.get("projection_index") != index:
+            raise PluginProjectError(f"XML-to-plugin row map is invalid at projection row {index}")
+        if row.get("match") not in {"exact_source", "source_changed", "unmatched"}:
+            raise PluginProjectError(f"XML-to-plugin row map has an invalid match status at projection row {index}")
+        xml_index = row.get("xml_index")
+        if xml_index is not None:
+            if not isinstance(xml_index, int) or xml_index < 0 or xml_index in seen_xml:
+                raise PluginProjectError(f"XML-to-plugin row map reuses or invalidates XML row at projection row {index}")
+            seen_xml.add(xml_index)
+            if row.get("match") == "unmatched":
+                raise PluginProjectError(f"XML-to-plugin row map marks a matched row as unmatched at projection row {index}")
+        elif row.get("match") != "unmatched":
+            raise PluginProjectError(f"XML-to-plugin row map omits a required XML index at projection row {index}")
+        seen_projection.add(index)
+    if len(seen_projection) != projection_count:
+        raise PluginProjectError("XML-to-plugin row map does not cover every projection row")
+    return mappings
+
+
 def migrate_xml_project_to_plugin(
     tool: Any,
     *,
@@ -640,11 +775,10 @@ def migrate_xml_project_to_plugin(
     localized_tables: list[dict[str, Any]] | None = None,
     core_binary: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Attach a binary source to an existing XML work project after exact row validation.
+    """Attach a binary source to an existing XML project using a verified row map.
 
-    The existing BMT work directory and its SQLite state remain in place. Migration is
-    refused unless the current XML source has the same ordered translation identities
-    as a complete projection of the supplied plugin.
+    Exact source matches may carry translations. A unique field locator with a
+    changed source is retained for review and never carries its translation.
     """
     work = Path(work_dir).expanduser().resolve()
     source = Path(plugin_path).expanduser().resolve()
@@ -692,10 +826,10 @@ def migrate_xml_project_to_plugin(
     binary = resolve_core_binary(core_binary)
     game_name = core_game(game)
     tables = _normalized_localized_tables(localized_tables)
-    work_plugin_state = work / PLUGIN_STATE_REL
-    work_plugin_state.mkdir(parents=True, exist_ok=True)
     attempt = uuid.uuid4().hex[:12]
+    work_plugin_state = work / PLUGIN_STATE_REL
     persisted_package = work_plugin_state / f"migration-projection-{attempt}.json"
+    persisted_row_map: Path | None = None
     try:
         with tempfile.TemporaryDirectory(prefix="bmt-plugin-migrate-") as temporary:
             temporary_root = Path(temporary)
@@ -730,43 +864,51 @@ def migrate_xml_project_to_plugin(
                 xml_rows = tool._parse_eet_xml(source_xml).findall("ESP")
             except Exception as exc:
                 raise PluginProjectError(f"cannot parse the existing XML project source: {exc}") from exc
-            if len(xml_rows) != len(rows):
-                raise PluginProjectError(
-                    f"XML/plugin row count differs ({len(xml_rows)} versus {len(rows)}); migration was not applied"
-                )
-            fields = (
-                ("GRUP", "grup"),
-                ("ID", "id"),
-                ("EDID", "edid"),
-                ("CHAMP", "champ"),
-                ("ORIGINAL", "original"),
-                ("INDEX", "index"),
-                ("IDSTEXTE", "idstexte"),
-            )
-            translated_rows = 0
-            for index, (xml_row, projection_row, entry) in enumerate(zip(xml_rows, rows, entries, strict=True)):
+            if len(rows) != len(entries):
+                raise PluginProjectError("extracted plugin package has inconsistent row and entry counts")
+            row_map = _xml_projection_row_map(xml_rows, rows)
+            for index, (projection_row, entry) in enumerate(zip(rows, entries, strict=True)):
                 if not isinstance(projection_row, dict) or not isinstance(entry, dict):
                     raise PluginProjectError(f"invalid plugin projection identity at row {index}")
                 if entry.get("id") != projection_row.get("entry_id"):
                     raise PluginProjectError(f"plugin package entry identity mismatch at row {index}")
-                for xml_field, projection_field in fields:
-                    xml_value = xml_row.findtext(xml_field) or ""
-                    projection_value = projection_row.get(projection_field, "")
-                    if projection_value is None:
-                        projection_value = ""
-                    if str(xml_value) != str(projection_value):
-                        raise PluginProjectError(
-                            f"XML/plugin identity differs at row {index}, field {xml_field}; migration was not applied"
-                        )
-                if (xml_row.findtext("TRADUIT") or "").strip():
-                    translated_rows += 1
+            from translator.mod_update import load_previous_work_snapshot
+            try:
+                _saved_manifest, saved_records, _snapshot_meta = load_previous_work_snapshot(work)
+            except ValueError as exc:
+                raise PluginProjectError(f"cannot read existing XML translation state: {exc}") from exc
+            if len(saved_records) != len(xml_rows):
+                raise PluginProjectError("existing XML work state does not match orig_backup.xml")
+            eligible_translations = sum(
+                1 for row in row_map
+                if row["match"] == "exact_source"
+                and isinstance(row.get("xml_index"), int)
+                and bool(saved_records[row["xml_index"]].translation.strip())
+            )
+            exact_matches = sum(row["match"] == "exact_source" for row in row_map)
+            changed_matches = sum(row["match"] == "source_changed" for row in row_map)
+            unmatched_rows = sum(row["match"] == "unmatched" for row in row_map)
+
+            map_payload = {
+                "schema_version": 1,
+                "source_xml_sha256": expected_xml_hash,
+                "projection_package_sha256": sha256_file(temporary_package),
+                "rows": row_map,
+            }
+            map_bytes = (json.dumps(map_payload, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+            map_hash = hashlib.sha256(map_bytes).hexdigest()
 
             _invoke_bmt_start(tool, source_xml, work, ",".join(saved_scope) if saved_scope else None)
+            work_plugin_state.mkdir(parents=True, exist_ok=True)
             package_bytes = temporary_package.read_bytes()
             _write_bytes_no_replace(persisted_package, package_bytes)
+            persisted_row_map = work_plugin_state / f"migration-row-map-{map_hash[:12]}.json"
+            _write_bytes_no_replace(persisted_row_map, map_bytes)
 
     except BaseException:
         persisted_package.unlink(missing_ok=True)
+        if persisted_row_map is not None:
+            persisted_row_map.unlink(missing_ok=True)
         raise
 
     metadata = _build_metadata(
@@ -781,18 +923,26 @@ def migrate_xml_project_to_plugin(
     )
     metadata["migration"] = {
         "source_mode": "xml",
-        "row_match": "exact_ordered_identity",
-        "matched_rows": len(rows),
-        "existing_translation_rows": translated_rows,
+        "row_match": "unique_source_then_record_field",
+        "matched_rows": exact_matches + changed_matches,
+        "exact_source_matches": exact_matches,
+        "changed_source_matches": changed_matches,
+        "unmatched_projection_rows": unmatched_rows,
+        "existing_translation_rows": eligible_translations,
         "bmt_state_preserved": True,
         "glossary_state_preserved": True,
     }
+    metadata["xml_row_map_path"] = str(persisted_row_map)
+    metadata["xml_row_map_sha256"] = sha256_file(persisted_row_map)
+    metadata["xml_row_map_source_xml_sha256"] = expected_xml_hash
+    metadata["xml_row_map_projection_sha256"] = metadata["projection_package_sha256"]
     try:
         _write_json_atomic(_meta_path(work), metadata)
         _bind_manifest(tool, work, metadata)
     except BaseException:
         _meta_path(work).unlink(missing_ok=True)
         persisted_package.unlink(missing_ok=True)
+        persisted_row_map.unlink(missing_ok=True)
         raise
     return {
         "ok": True,
@@ -800,8 +950,11 @@ def migrate_xml_project_to_plugin(
         "work": str(work),
         "plugin": str(source),
         "source_sha256": metadata["source_sha256"],
-        "matched_rows": len(rows),
-        "existing_translation_rows": translated_rows,
+        "matched_rows": exact_matches + changed_matches,
+        "exact_source_matches": exact_matches,
+        "changed_source_matches": changed_matches,
+        "unmatched_projection_rows": unmatched_rows,
+        "existing_translation_rows": eligible_translations,
         "bmt_state_preserved": True,
         "glossary_state_preserved": True,
         "projection_package_path": str(persisted_package),
@@ -832,31 +985,36 @@ def _translated_projection_package(
     final_root = tool._parse_eet_xml(finalized_xml)
     source_rows = source_root.findall("ESP")
     final_rows = final_root.findall("ESP")
-    if len(source_rows) != len(rows) or len(final_rows) != len(rows):
-        raise PluginProjectError("BMT output row count no longer matches the binary projection")
+    if len(final_rows) != len(source_rows):
+        raise PluginProjectError("BMT output row count changed during plugin migration")
+    row_map = _load_xml_projection_row_map(metadata, len(rows))
 
-    immutable_fields = ("GRUP", "ID", "EDID", "CHAMP", "ORIGINAL", "INDEX", "IDSTEXTE")
+    immutable_fields = ("GRUP", "ID", "CHAMP", "ORIGINAL")
     translated_count = 0
-    for index, (project_row, entry, source_row, final_row) in enumerate(zip(rows, entries, source_rows, final_rows, strict=True)):
+    for index, (project_row, entry, row_binding) in enumerate(zip(rows, entries, row_map, strict=True)):
         if not isinstance(project_row, dict) or not isinstance(entry, dict):
             raise PluginProjectError(f"invalid projection mapping at row {index}")
         entry_id = project_row.get("entry_id")
         if entry.get("id") != entry_id:
             raise PluginProjectError(f"projection entry identity mismatch at row {index}")
+        if row_binding.get("match") != "exact_source" or not isinstance(row_binding.get("xml_index"), int):
+            continue
+        xml_index = row_binding["xml_index"]
+        if xml_index >= len(source_rows):
+            raise PluginProjectError(f"XML-to-plugin row map points outside source XML at projection row {index}")
+        source_row = source_rows[xml_index]
+        final_row = final_rows[xml_index]
         expected = {
             "GRUP": project_row.get("grup", ""),
             "ID": project_row.get("id", ""),
-            "EDID": project_row.get("edid", ""),
             "CHAMP": project_row.get("champ", ""),
             "ORIGINAL": project_row.get("original", ""),
-            "INDEX": str(project_row.get("index", "")),
-            "IDSTEXTE": str(project_row.get("idstexte", "")),
         }
         for field in immutable_fields:
             source_value = source_row.findtext(field) or ""
             final_value = final_row.findtext(field) or ""
             if source_value != expected[field] or final_value != source_value:
-                raise PluginProjectError(f"BMT output changed immutable {field} at projection row {index}")
+                raise PluginProjectError(f"BMT output changed mapped immutable {field} at projection row {index}")
         translation = final_row.findtext("TRADUIT") or ""
         if not translation:
             continue
@@ -1282,6 +1440,61 @@ def _verify_update_snapshot(work: Path, metadata: dict[str, Any]) -> dict[str, A
     return manifest
 
 
+def _resolve_plugin_update_work_dir(
+    work: Path,
+    metadata: dict[str, Any],
+    new_plugin: Path,
+    new_hash: str,
+    explicit: str | Path | None,
+) -> Path:
+    work = Path(work).expanduser().resolve()
+    new_plugin = Path(new_plugin).expanduser().resolve()
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    from translator.mod_update import logical_mod_stem
+
+    previous_plugin_name = str(metadata.get("source_plugin_path") or "").strip()
+    if not previous_plugin_name:
+        raise PluginProjectError("old plugin metadata does not identify its source filename")
+    previous_key = logical_mod_stem(previous_plugin_name)
+    new_key = logical_mod_stem(new_plugin)
+    if previous_key.casefold() != new_key.casefold():
+        raise PluginProjectError(
+            f"new plugin resolves to {new_key!r}, but the existing work belongs to {previous_key!r}; "
+            "supply new_work_dir only when intentionally changing the mod identity"
+        )
+
+    base = work.parent / new_key
+    index = 1
+    while True:
+        candidate = base if index == 1 else base.with_name(f"{base.name}_v{index}")
+        index += 1
+        if candidate.resolve() == work:
+            continue
+        if not candidate.exists():
+            return candidate.resolve()
+        existing = _read_plugin_meta(candidate)
+        update = existing.get("update") if isinstance(existing, dict) else None
+        if isinstance(update, dict) and (
+            Path(str(update.get("previous_work") or "")).resolve() == work
+            and update.get("previous_source_sha256") == metadata.get("source_sha256")
+            and update.get("new_source_sha256") == new_hash
+        ):
+            return candidate.resolve()
+        marker_path = candidate / PLUGIN_STATE_REL / "update-request.json"
+        if marker_path.is_file():
+            try:
+                marker = json.loads(marker_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError, UnicodeError):
+                marker = None
+            if isinstance(marker, dict) and (
+                Path(str(marker.get("previous_work") or "")).resolve() == work
+                and marker.get("previous_source_sha256") == metadata.get("source_sha256")
+                and marker.get("new_source_sha256") == new_hash
+            ):
+                return candidate.resolve()
+
+
 def _prior_translated_projection(
     tool: Any,
     work: Path,
@@ -1315,28 +1528,40 @@ def _prior_translated_projection(
     rows = projection.get("rows") if isinstance(projection, dict) else None
     package = projection.get("package") if isinstance(projection, dict) else None
     entries = package.get("entries") if isinstance(package, dict) else None
-    if not isinstance(rows, list) or not isinstance(entries, list) or len(rows) != len(entries) or len(rows) != len(source_rows):
-        raise PluginProjectError("old projection row counts do not match the saved EET source")
+    if not isinstance(rows, list) or not isinstance(entries, list) or len(rows) != len(entries):
+        raise PluginProjectError("old projection row and translation-entry counts do not match")
+    row_map = _load_xml_projection_row_map(metadata, len(rows))
+    if any(isinstance(row.get("xml_index"), int) and row["xml_index"] >= len(source_rows) for row in row_map):
+        raise PluginProjectError("old XML-to-plugin row map points outside the saved EET source")
 
     translations = {record.idx: record.translation for record in records if record.translation and record.translation.strip()}
     rejected: list[dict[str, Any]] = []
-    for index, (project_row, entry, source_row) in enumerate(zip(rows, entries, source_rows, strict=True)):
+    for index, (project_row, entry, row_binding) in enumerate(zip(rows, entries, row_map, strict=True)):
         if not isinstance(project_row, dict) or not isinstance(entry, dict):
             raise PluginProjectError(f"invalid old projection mapping at row {index}")
         if entry.get("id") != project_row.get("entry_id"):
             raise PluginProjectError(f"old projection entry identity mismatch at row {index}")
-        expected = {
-            "GRUP": project_row.get("grup", ""),
-            "ID": project_row.get("id", ""),
-            "EDID": project_row.get("edid", ""),
-            "CHAMP": project_row.get("champ", ""),
-            "ORIGINAL": project_row.get("original", ""),
-            "INDEX": str(project_row.get("index", "")),
-            "IDSTEXTE": str(project_row.get("idstexte", "")),
-        }
-        if any((source_row.findtext(name) or "") != value for name, value in expected.items()):
-            raise PluginProjectError(f"old projection mapping changed immutable source data at row {index}")
-        candidate = str(translations.get(index) or "").strip()
+        xml_index = row_binding.get("xml_index")
+        candidate = str(translations.get(xml_index) or "").strip() if isinstance(xml_index, int) else ""
+        if row_binding.get("match") != "exact_source":
+            if candidate:
+                rejected.append({
+                    "index": index,
+                    "xml_index": xml_index,
+                    "entry_id": project_row.get("entry_id"),
+                    "reason": "source_changed_or_unmatched",
+                })
+            candidate = ""
+        elif isinstance(xml_index, int):
+            source_row = source_rows[xml_index]
+            expected = {
+                "GRUP": project_row.get("grup", ""),
+                "ID": project_row.get("id", ""),
+                "CHAMP": project_row.get("champ", ""),
+                "ORIGINAL": project_row.get("original", ""),
+            }
+            if any((source_row.findtext(name) or "") != str(value or "") for name, value in expected.items()):
+                raise PluginProjectError(f"old projection mapping changed exact source data at row {index}")
         if candidate:
             errors, warnings = tool._validate_record_translation(source_row, candidate)
             if errors or warnings:
@@ -1620,11 +1845,7 @@ def apply_plugin_update(
     new_hash = sha256_file(new_source)
     if new_hash == metadata.get("source_sha256"):
         raise PluginProjectError("new plugin has the same source hash as the current project")
-    target = (
-        Path(new_work_dir).expanduser().resolve()
-        if new_work_dir
-        else work.with_name(f"{work.name}_update_{new_hash[:12]}")
-    )
+    target = _resolve_plugin_update_work_dir(work, metadata, new_source, new_hash, new_work_dir)
     if target == work or work in target.parents or target in work.parents:
         raise PluginProjectError("new work directory must be separate from the existing plugin project")
 

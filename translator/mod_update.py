@@ -1,4 +1,4 @@
-"""Read-only mod version comparison and safe translation carry-over (P2: U01-U05).
+"""Read-only mod version comparison and safe translation carry-over.
 
 Never modifies the old project directory and does not depend on QA installation.
 """
@@ -165,7 +165,7 @@ def _change_reason(old_rec: ModRecord, new_rec: ModRecord) -> str:
 
 
 def diff_mod_versions(old_records: list[ModRecord], new_records: list[ModRecord]) -> VersionDiff:
-    """Compare old and new mod exports by EET identity, ORIGINAL, and significant context (U01, U04)."""
+    """Compare old and new mod exports by EET identity, source text and significant context."""
     old_by_id: dict[tuple[str, str, str, str, str], list[ModRecord]] = defaultdict(list)
     new_by_id: dict[tuple[str, str, str, str, str], list[ModRecord]] = defaultdict(list)
 
@@ -477,7 +477,7 @@ def _sha256_file(path: Path) -> str:
 
 
 def load_previous_work_snapshot(previous_work: Path) -> tuple[dict, list[ModRecord], dict[str, object]]:
-    """Read-only loader for a previous translator work dir (U04-U05).
+    """Read-only loader for a previous translator work directory.
 
     Verifies manifest.json and orig_backup.xml integrity; never modifies previous_work.
     """
@@ -572,17 +572,26 @@ def load_previous_work_snapshot(previous_work: Path) -> tuple[dict, list[ModReco
             if used:
                 sources_used.append(f'out/{p.name}')
 
-    meta: dict[str, object] = {
-        'previous_work': str(prev_dir),
-        'previous_mod_xml': str(manifest.get('mod_xml') or ''),
-        'previous_source_xml_sha256': expected_sha,
-        'previous_total_esps': len(esps),
-        'previous_translated_count': len(translations),
-        'translation_sources': sources_used,
-    }
+    source_xml_translations = set()
+    for idx, esp in enumerate(esps):
+        value = esp.findtext('TRADUIT')
+        if isinstance(value, str) and value.strip():
+            source_xml_translations.add(idx)
+    overridden_indices = set(translations)
     records = extract_mod_records_from_esps(
         esps,
         translations_by_idx=translations,
         source_label=str(prev_dir),
     )
+    if source_xml_translations - overridden_indices:
+        sources_used.append('orig_backup.xml')
+
+    meta: dict[str, object] = {
+        'previous_work': str(prev_dir),
+        'previous_mod_xml': str(manifest.get('mod_xml') or ''),
+        'previous_source_xml_sha256': expected_sha,
+        'previous_total_esps': len(esps),
+        'previous_translated_count': sum(bool(record.translation.strip()) for record in records),
+        'translation_sources': list(dict.fromkeys(sources_used)),
+    }
     return manifest, records, meta

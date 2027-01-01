@@ -254,6 +254,21 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "bmt_update",
+        "description": "Create or resume a new XML work revision, carrying validated unchanged translations and glossary decisions from the previous work directory.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "xml_path", "previous_work"],
+            "properties": {
+                "game": {"type": "string"},
+                "xml_path": {"type": "string"},
+                "previous_work": {"type": "string"},
+                "new_work_dir": {"type": "string"},
+                "only": {"type": "array", "items": {"type": "string", "enum": ["entity", "script", "quest", "book", "dialogue"]}},
+            },
+        },
+    },
+    {
         "name": "bmt_review_items",
         "description": "Export pending review items or import inline/file review decisions.",
         "inputSchema": {
@@ -355,6 +370,7 @@ _TOOL_TO_METHOD: dict[str, str] = {
     "bmt_doctor": "doctor",
     "bmt_estimate": "estimate",
     "bmt_update_preview": "update.preview",
+    "bmt_update": "update.apply",
     "bmt_glossary_lookup": "glossary.lookup",
     "bmt_glossary_review": "glossary.review",
     "bmt_review_items": "review.items",

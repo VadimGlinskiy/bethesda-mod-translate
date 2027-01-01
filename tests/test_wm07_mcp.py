@@ -88,6 +88,7 @@ class Wm07McpServerTests(unittest.TestCase):
                 "bmt_plugin_verify",
                 "bmt_plugin_diff",
                 "bmt_plugin_update_preview",
+                "bmt_update",
             ):
                 self.assertIn(name, names)
             self.assertEqual(len(names), len(set(names)))  # No conflicting duplicate tool names

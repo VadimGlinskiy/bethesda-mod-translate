@@ -43,6 +43,7 @@ CAPABILITIES = (
     "doctor",
     "estimate",
     "update.preview",
+    "update.apply",
     "glossary.lookup",
     "glossary.review",
     "review.items",
@@ -108,6 +109,7 @@ class WorkerServer:
             "doctor": self._doctor,
             "estimate": self._estimate,
             "update.preview": self._update_preview,
+            "update.apply": self._update_apply,
             "glossary.lookup": self._glossary_lookup,
             "glossary.review": self._glossary_review,
             "review.items": self._review_items,
@@ -618,7 +620,31 @@ class WorkerServer:
         prev_work = str(params.get("previous_work") or "").strip()
         if not raw_game or not xml_path or not prev_work:
             raise WorkerError("bad_request", "game, xml_path, and previous_work are required")
-        return self._invoke_cli_for_game(raw_game, ["update-preview", xml_path, "--previous-work", prev_work])
+        result = self._invoke_cli_for_game(raw_game, ["update-preview", xml_path, "--previous-work", prev_work])
+        if result["returncode"] != 0:
+            raise WorkerError("project_error", str(result.get("data", {}).get("error") or result.get("data") or result))
+        return result["data"]
+
+    def _update_apply(self, params: dict[str, Any]) -> dict[str, Any]:
+        raw_game = str(params.get("game") or (self.service.active.game if self.service.active else "")).strip()
+        xml_path = str(params.get("xml_path") or "").strip()
+        prev_work = str(params.get("previous_work") or "").strip()
+        if not raw_game or not xml_path or not prev_work:
+            raise WorkerError("bad_request", "game, xml_path, and previous_work are required")
+        args = ["update", xml_path, "--previous-work", prev_work]
+        new_work = str(params.get("new_work_dir") or "").strip()
+        if new_work:
+            args.extend(["--work", new_work])
+        only = params.get("only")
+        if only is not None:
+            if not isinstance(only, list) or any(not isinstance(value, str) for value in only):
+                raise WorkerError("bad_request", "only must be an array of category names")
+            if only:
+                args.extend(["--only", ",".join(only)])
+        result = self._invoke_cli_for_game(raw_game, args)
+        if result["returncode"] != 0:
+            raise WorkerError("project_error", str(result.get("data", {}).get("error") or result.get("data") or result))
+        return result["data"]
 
     def _verify_output(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()

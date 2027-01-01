@@ -28,17 +28,93 @@ def _call_json(srv: McpStdioServer, out: io.StringIO, msg_id: int, name: str, ar
 
 
 class TestMcpTop6(unittest.TestCase):
+    def test_mcp_update_creates_revision_and_preserves_previous_project(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mcp_update_revision_") as temporary:
+            root = Path(temporary).resolve()
+            for game in ("fallout4", "skyrim", "oblivion", "morrowind", "fallout3", "vegas"):
+                with self.subTest(game=game):
+                    game_root = root / game
+                    game_root.mkdir()
+                    out = io.StringIO()
+                    srv = McpStdioServer(stdin=io.StringIO(), stdout=out, stderr=io.StringIO(), profiles=load_profiles_json())
+                    srv.allowed_roots = [game_root]
+                    old_xml = game_root / "Example_11111111.xml"
+                    new_xml = game_root / "Example_22222222.xml"
+                    work = game_root / "work" / "Example_11111111"
+                    common = (
+                        '<ESP><GRUP>MISC</GRUP><EDID>Common</EDID><CHAMP>FULL</CHAMP><INDEX>0</INDEX>'
+                        '<ID>00000001</ID><ORIGINAL>Iron Shield</ORIGINAL><TRADUIT>Железный щит</TRADUIT></ESP>'
+                    )
+                    changed_old = (
+                        '<ESP><GRUP>MISC</GRUP><EDID>Changed</EDID><CHAMP>FULL</CHAMP><INDEX>0</INDEX>'
+                        '<ID>00000002</ID><ORIGINAL>Old Text</ORIGINAL><TRADUIT>Старый текст</TRADUIT></ESP>'
+                    )
+                    changed_new = changed_old.replace("Old Text", "New Text").replace("Старый текст", "")
+                    added = (
+                        '<ESP><GRUP>MISC</GRUP><EDID>Added</EDID><CHAMP>FULL</CHAMP><INDEX>0</INDEX>'
+                        '<ID>00000003</ID><ORIGINAL>New Item</ORIGINAL><TRADUIT /></ESP>'
+                    )
+                    old_xml.write_text("<DocumentElement>" + common + changed_old + "</DocumentElement>", encoding="utf-8")
+                    new_xml.write_text("<DocumentElement>" + common.replace("Железный щит", "") + changed_new + added + "</DocumentElement>", encoding="utf-8")
+
+                    is_err, started = _call_json(
+                        srv,
+                        out,
+                        1,
+                        "bmt_project_start",
+                        {"game": game, "work_dir": str(work), "xml_path": str(old_xml), "only": ["entity"]},
+                    )
+                    self.assertFalse(is_err, started)
+                    old_manifest_bytes = (work / "manifest.json").read_bytes()
+                    is_err, preview = _call_json(
+                        srv,
+                        out,
+                        2,
+                        "bmt_update_preview",
+                        {"game": game, "xml_path": str(new_xml), "previous_work": str(work)},
+                    )
+                    self.assertFalse(is_err, preview)
+                    self.assertEqual(preview["result"]["counts"]["changed"], 1)
+                    self.assertEqual(preview["result"]["counts"]["new"], 1)
+
+                    is_err, applied = _call_json(
+                        srv,
+                        out,
+                        3,
+                        "bmt_update",
+                        {"game": game, "xml_path": str(new_xml), "previous_work": str(work)},
+                    )
+                    self.assertFalse(is_err, applied)
+                    result = applied["result"]
+                    self.assertEqual(result["counts"]["carry_over_applied"], 1)
+                    self.assertEqual(Path(result["target_work"]).name, "Example")
+                    target_manifest = json.loads((Path(result["target_work"]) / "manifest.json").read_text(encoding="utf-8"))
+                    self.assertEqual(target_manifest["only_kinds"], ["entity"])
+                    self.assertEqual((work / "manifest.json").read_bytes(), old_manifest_bytes)
+                    is_err, resumed = _call_json(
+                        srv,
+                        out,
+                        4,
+                        "bmt_update",
+                        {"game": game, "xml_path": str(new_xml), "previous_work": str(work)},
+                    )
+                    self.assertFalse(is_err, resumed)
+                    self.assertEqual(resumed["result"]["target_work"], result["target_work"])
+                    self.assertEqual(resumed["result"]["counts"], result["counts"])
+                    self.assertEqual((work / "manifest.json").read_bytes(), old_manifest_bytes)
+
     def test_tools_list_and_batch_lookup_and_project_start(self) -> None:
         out = io.StringIO()
         srv = McpStdioServer(stdin=io.StringIO(), stdout=out, stderr=io.StringIO(), profiles=load_profiles_json())
 
         tl = _rpc(srv, out, 1, "tools/list", {})
         names = [t["name"] for t in tl["result"]["tools"]]
-        self.assertEqual(len(names), 25)
+        self.assertEqual(len(names), 26)
         for expected in (
             "bmt_project_start",
             "bmt_estimate",
             "bmt_update_preview",
+            "bmt_update",
             "bmt_review_items",
             "bmt_glossary_review",
             "bmt_verify_output",

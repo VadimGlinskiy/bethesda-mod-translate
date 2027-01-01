@@ -4382,7 +4382,7 @@ def cmd_apply(args):
 
 
 # ============================================================================
-# P2: Mod version update (U04 update-preview, U05 update)
+# Mod version update
 # ============================================================================
 def _make_eet_update_validator(esps: list):
     def _validate(rec, candidate: str) -> list[str]:
@@ -4662,10 +4662,12 @@ def cmd_update(args):
         _modern_fail(2, f'ARGUMENT ERROR: new XML file not found: {new_path}')
     prev_dir = Path(args.previous_work).resolve()
     try:
-        _prev_manifest, old_records, prev_meta = load_previous_work_snapshot(prev_dir)
+        prev_manifest, old_records, prev_meta = load_previous_work_snapshot(prev_dir)
     except ValueError as ex:
         _modern_fail(6, str(ex))
 
+    requested_scope = _parse_only_kinds(getattr(args, 'only', None))
+    previous_scope = _parse_only_kinds(','.join(str(value) for value in (prev_manifest.get('only_kinds') or [])))
     if getattr(args, 'work', None):
         work_dir = Path(args.work).resolve()
     else:
@@ -4685,14 +4687,21 @@ def cmd_update(args):
             _modern_fail(6, f'INCOMPATIBLE WORK: cannot read target manifest {manifest_path}: {ex}')
         if existing_manifest.get('source_xml_sha256') != new_sha:
             _modern_fail(6, 'INCOMPATIBLE WORK: target --work was prepared for a different XML.')
+        target_scope = _parse_only_kinds(','.join(str(value) for value in (existing_manifest.get('only_kinds') or [])))
+        if requested_scope is not None and requested_scope != target_scope:
+            _modern_fail(6, 'INCOMPATIBLE WORK: target --work was prepared with a different --only scope.')
+        if requested_scope is None and target_scope != previous_scope:
+            _modern_fail(6, 'INCOMPATIBLE WORK: target --work scope differs from the previous project scope.')
+        update_scope = target_scope
     else:
+        update_scope = requested_scope if requested_scope is not None else previous_scope
         prep_args = argparse.Namespace(
             mod_xml=str(new_path),
             work=str(work_dir),
             db=getattr(args, 'db', str(DEFAULT_DB)),
             tm=getattr(args, 'tm', None),
             chunk_words=getattr(args, 'chunk_words', 8000),
-            only=getattr(args, 'only', None),
+            only=','.join(sorted(update_scope)) if update_scope else None,
             force=False,
         )
         with contextlib.redirect_stdout(io.StringIO()):
@@ -5453,12 +5462,12 @@ def main():
     bscore.add_argument('--time-a', type=float, default=None)
     bscore.add_argument('--time-b', type=float, default=None)
 
-    upd_prev = sub.add_parser('update-preview', help='read-only diff preview of new mod XML against previous work dir (U04)')
+    upd_prev = sub.add_parser('update-preview', help='read-only diff preview of new mod XML against previous work dir')
     upd_prev.add_argument('mod_xml')
     upd_prev.add_argument('--previous-work', required=True)
     upd_prev.add_argument('--report', default=None, help='optional JSON report output path')
 
-    upd = sub.add_parser('update', help='prepare/resume new work dir and carry over validated unchanged translations (U05)')
+    upd = sub.add_parser('update', help='prepare or resume a new work revision and carry over validated unchanged translations')
     upd.add_argument('mod_xml')
     upd.add_argument('--previous-work', required=True)
     upd.add_argument('--work', default=None, help='target work directory (auto-selected when omitted)')
@@ -5603,7 +5612,7 @@ def main():
     plugin_start.add_argument('--localized-tables-json', default=None, help='UTF-8 JSON array of {kind,source_path} objects')
     plugin_start.add_argument('--core', default=None)
 
-    plugin_migrate = sub.add_parser('plugin-migrate-xml', help='attach a plugin source to an existing XML work project after exact row validation')
+    plugin_migrate = sub.add_parser('plugin-migrate-xml', help='attach a plugin source to an existing XML work project using a verified row map')
     plugin_migrate.add_argument('game', choices=['morrowind', 'oblivion', 'fallout3', 'vegas', 'skyrim', 'fallout4'])
     plugin_migrate.add_argument('plugin_path')
     plugin_migrate.add_argument('--work', required=True)
@@ -5639,10 +5648,10 @@ def main():
     plugin_update_preview.add_argument('--localized-tables-json', default=None)
     plugin_update_preview.add_argument('--core', default=None)
 
-    plugin_update = sub.add_parser('plugin-update', help='create a new work revision and carry proven translations to an updated plugin')
+    plugin_update = sub.add_parser('plugin-update', help='create or resume a stable-name work revision and carry safe translations to an updated plugin')
     plugin_update.add_argument('--work', required=True)
     plugin_update.add_argument('--plugin-path', required=True)
-    plugin_update.add_argument('--new-work', default=None, help='new work directory (default: sibling with source hash suffix)')
+    plugin_update.add_argument('--new-work', default=None, help='new work directory (default: stable logical mod name with revision suffix when needed)')
     plugin_update.add_argument('--localized-tables-json', default=None)
     plugin_update.add_argument('--core', default=None)
 

@@ -46,7 +46,8 @@ On error (worker stays alive for subsequent requests):
 - `finalize` — delegates to in-process finalize (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
 - `plugin.inspect` — read-only binary inspection through the configured Rust core (`game`, `plugin_path`).
 - `plugin.start` — extract plugin fields to a guarded EET projection, create/resume the normal BMT work project, and open it (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `only`, `localized_tables`).
-- `plugin.migrate.xml` — attach an existing XML work project to a binary source after exact ordered identity checks while preserving its existing work state (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `localized_tables`).
+- `plugin.migrate.xml` — attach an existing XML work project to a binary source with a hash-bound, one-to-one row map. Only exact source-text matches may carry translations (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `localized_tables`).
+- `update.apply` — create or resume a new XML work revision while preserving the previous work folder and carrying only validated unchanged translations (`game`, `xml_path`, `previous_work`, optional `new_work_dir`, optional `only`).
 - `plugin.finalize` — assemble approved BMT translations into a new plugin/table set and run exact core verification (`output_path`, optional `localized_outputs`).
 - `plugin.verify` / `plugin.diff` — validate or compare binary outputs against a baseline and projection package.
 - `plugin.update.preview` — read-only compare a new plugin version to an existing plugin project. It reports added, removed, changed and unchanged projection rows.

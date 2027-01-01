@@ -15,6 +15,8 @@ from unittest.mock import patch
 from translator.plugin_project import (
     PluginProjectError,
     _translated_projection_package,
+    _resolve_plugin_update_work_dir,
+    _xml_projection_row_map,
     _verify_update_snapshot,
     core_game,
     resolve_core_binary,
@@ -47,6 +49,38 @@ class _XmlTool:
 
 
 class PluginProjectTests(unittest.TestCase):
+    def test_plugin_update_uses_stable_logical_directory_and_resumes_it(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="plugin_update_paths_") as temporary:
+            root = Path(temporary)
+            work = root / "Better Cities Resources_4F8CCA7A"
+            work.mkdir()
+            old_plugin = root / "old" / "Better Cities Resources.esm"
+            new_plugin = root / "new" / "Better Cities Resources.esm"
+            old_plugin.parent.mkdir()
+            new_plugin.parent.mkdir()
+            old_plugin.write_bytes(b"old")
+            new_plugin.write_bytes(b"new")
+            metadata = {
+                "source_plugin_path": str(old_plugin),
+                "source_sha256": "a" * 64,
+            }
+            target = _resolve_plugin_update_work_dir(work, metadata, new_plugin, "b" * 64, None)
+            self.assertEqual(target.name, "Better Cities Resources")
+            self.assertTrue(target.parent.samefile(root))
+            (target / "state" / "plugin").mkdir(parents=True)
+            (target / "state" / "plugin" / "project.json").write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "update": {
+                        "previous_work": str(work),
+                        "previous_source_sha256": "a" * 64,
+                        "new_source_sha256": "b" * 64,
+                    },
+                }),
+                encoding="utf-8",
+            )
+            self.assertEqual(_resolve_plugin_update_work_dir(work, metadata, new_plugin, "b" * 64, None), target)
+
     def test_update_snapshot_rejects_manifest_binding_drift(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary) / "work"
@@ -98,6 +132,62 @@ class PluginProjectTests(unittest.TestCase):
                     )
                     with self.assertRaises(PluginProjectError):
                         _verify_update_snapshot(work, metadata)
+
+    def test_final_projection_uses_migration_map_and_skips_changed_source(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="plugin_projection_map_") as temporary:
+            work = Path(temporary) / "work"
+            source_xml = Path(temporary) / "source.xml"
+            final_xml = Path(temporary) / "final.xml"
+            source_xml.write_text(
+                "<DocumentElement>"
+                "<ESP><GRUP>MISC</GRUP><ID>00000002</ID><CHAMP>FULL</CHAMP><ORIGINAL>Changed</ORIGINAL><TRADUIT /></ESP>"
+                "<ESP><GRUP>MISC</GRUP><ID>00000001</ID><CHAMP>FULL</CHAMP><ORIGINAL>Exact</ORIGINAL><TRADUIT /></ESP>"
+                "</DocumentElement>",
+                encoding="utf-8",
+            )
+            final_xml.write_text(
+                "<DocumentElement>"
+                "<ESP><GRUP>MISC</GRUP><ID>00000002</ID><CHAMP>FULL</CHAMP><ORIGINAL>Changed</ORIGINAL><TRADUIT>Не переносить</TRADUIT></ESP>"
+                "<ESP><GRUP>MISC</GRUP><ID>00000001</ID><CHAMP>FULL</CHAMP><ORIGINAL>Exact</ORIGINAL><TRADUIT>Точное</TRADUIT></ESP>"
+                "</DocumentElement>",
+                encoding="utf-8",
+            )
+            projection = {
+                "rows": [
+                    {"entry_id": "a" * 64, "grup": "MISC", "id": "00000001", "champ": "FULL", "original": "Exact"},
+                    {"entry_id": "b" * 64, "grup": "MISC", "id": "00000002", "champ": "FULL", "original": "Old"},
+                ],
+                "package": {"entries": [{"id": "a" * 64, "translation": None}, {"id": "b" * 64, "translation": None}]},
+            }
+            package_path = work / "state" / "plugin" / "projection.json"
+            package_path.parent.mkdir(parents=True)
+            package_path.write_text(json.dumps(projection), encoding="utf-8")
+            row_map_path = package_path.parent / "row-map.json"
+            payload = {
+                "schema_version": 1,
+                "source_xml_sha256": sha256_file(source_xml),
+                "projection_package_sha256": sha256_file(package_path),
+                "rows": [
+                    {"projection_index": 0, "xml_index": 1, "match": "exact_source"},
+                    {"projection_index": 1, "xml_index": 0, "match": "source_changed"},
+                ],
+            }
+            row_map_path.write_text(json.dumps(payload), encoding="utf-8")
+            metadata = {
+                "source_xml_path": str(source_xml),
+                "source_xml_sha256": sha256_file(source_xml),
+                "projection_package_path": str(package_path),
+                "projection_package_sha256": sha256_file(package_path),
+                "xml_row_map_path": str(row_map_path),
+                "xml_row_map_sha256": sha256_file(row_map_path),
+                "xml_row_map_source_xml_sha256": sha256_file(source_xml),
+                "xml_row_map_projection_sha256": sha256_file(package_path),
+            }
+            result_path, count = _translated_projection_package(_XmlTool(), work, metadata, final_xml)
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+            self.assertEqual(count, 1)
+            self.assertEqual(result["rows"][0]["traduit"], "Точное")
+            self.assertEqual(result["rows"][1].get("traduit", ""), "")
 
     def test_xml_project_migration_preserves_existing_progress_and_glossary(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -163,10 +253,30 @@ class PluginProjectTests(unittest.TestCase):
             self.assertEqual(updated_manifest["source_xml_sha256"], source_hash)
             self.assertEqual(updated_manifest["source_mode"], "plugin")
             metadata = json.loads((work / "state" / "plugin" / "project.json").read_text(encoding="utf-8"))
-            self.assertEqual(metadata["migration"]["row_match"], "exact_ordered_identity")
+            self.assertEqual(metadata["migration"]["row_match"], "unique_source_then_record_field")
             self.assertTrue(assert_plugin_source_current(work))
 
-    def test_xml_project_migration_refuses_row_drift_without_mutating_work(self) -> None:
+    def test_xml_projection_row_map_handles_reorder_and_changed_source_without_carrying_it(self) -> None:
+        xml_root = ET.fromstring(
+            "<DocumentElement>"
+            "<ESP><GRUP>MISC</GRUP><ID>00000001</ID><CHAMP>FULL</CHAMP><ORIGINAL>Changed text</ORIGINAL><INDEX>7</INDEX></ESP>"
+            "<ESP><GRUP>MISC</GRUP><ID>00000002</ID><CHAMP>FULL</CHAMP><ORIGINAL>Exact text</ORIGINAL><INDEX>8</INDEX></ESP>"
+            "<ESP><GRUP>MISC</GRUP><ID>00000003</ID><CHAMP>FULL</CHAMP><ORIGINAL>XML only</ORIGINAL><INDEX>9</INDEX></ESP>"
+            "</DocumentElement>"
+        )
+        projection_rows = [
+            {"grup": "MISC", "id": "00000002", "champ": "FULL", "original": "Exact text", "index": 8},
+            {"grup": "MISC", "id": "00000001", "champ": "FULL", "original": "Old text", "index": 7},
+            {"grup": "MISC", "id": "00000004", "champ": "FULL", "original": "Plugin only", "index": 10},
+        ]
+        mapped = _xml_projection_row_map(xml_root.findall("ESP"), projection_rows)
+        self.assertEqual(mapped, [
+            {"projection_index": 0, "xml_index": 1, "match": "exact_source"},
+            {"projection_index": 1, "xml_index": 0, "match": "source_changed"},
+            {"projection_index": 2, "xml_index": None, "match": "unmatched"},
+        ])
+
+    def test_xml_project_migration_reports_unmapped_row_without_requiring_order_match(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source_xml = root / "source.xml"
@@ -196,13 +306,15 @@ class PluginProjectTests(unittest.TestCase):
             with patch.object(plugin_project, "resolve_core_binary", return_value=binary), patch.object(
                 plugin_project, "run_core_requests", side_effect=fake_extract
             ):
-                with self.assertRaisesRegex(PluginProjectError, "identity differs"):
-                    plugin_project.migrate_xml_project_to_plugin(
-                        _XmlTool(), game="oblivion", plugin_path=source_plugin, work_dir=work,
-                        encoding="windows1252", core_binary=binary,
-                    )
-            self.assertEqual((work / "manifest.json").read_bytes(), manifest_bytes)
-            self.assertFalse((work / "state" / "plugin" / "project.json").exists())
+                result = plugin_project.migrate_xml_project_to_plugin(
+                    _XmlTool(), game="oblivion", plugin_path=source_plugin, work_dir=work,
+                    encoding="windows1252", core_binary=binary,
+                )
+            self.assertEqual(result["unmatched_projection_rows"], 1)
+            self.assertNotEqual((work / "manifest.json").read_bytes(), manifest_bytes)
+            metadata = json.loads((work / "state" / "plugin" / "project.json").read_text(encoding="utf-8"))
+            row_map = json.loads(Path(metadata["xml_row_map_path"]).read_text(encoding="utf-8"))
+            self.assertEqual(row_map["rows"][0]["match"], "unmatched")
 
     def test_plugin_project_lock_serializes_across_processes_and_releases_on_exit(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

@@ -29,7 +29,7 @@ python $TOOL --game <game> index-bdd --bdd "<path\to\BDD.eet>" --dump-xml "data\
 
 ## Mod Version Update (vs. Resuming Same Version)
 - **Same source version:** continue with `progress --work "<work>" --json` and follow `next_action`. Never re-run `prepare` over existing progress.
-- **New EET export:** run `update-preview` against the previous work folder, then `update` without `--work`. The CLI selects `work\<logical_mod_key>` or `work\<logical_mod_key>_v2` and returns `target_work`. The previous work folder stays untouched.
+- **New EET export:** inspect with `bmt_update_preview`, then apply with `bmt_update`. The tool creates or resumes `work\<logical_mod_key>` or a numbered revision such as `work\<logical_mod_key>_v2` and returns `target_work`. The previous work folder stays untouched. The agent should continue in the returned folder.
 - Conflicts and rejected validations are saved to `<target_work>\update_conflicts.json`.
 ```powershell
 python $TOOL --game <game> update-preview "<Mod_new-export.xml>" --previous-work "<previous_work>"
