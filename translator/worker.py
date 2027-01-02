@@ -326,26 +326,31 @@ class WorkerServer:
 
     def _invoke_cli_for_game(self, target_profile: Any, sub_args: list[str]) -> dict[str, Any]:
         import io
-        from contextlib import redirect_stdout
+        from contextlib import redirect_stderr, redirect_stdout
         from translator import eet_tool_impl
 
         buf = io.StringIO()
+        err_buf = io.StringIO()
         old_argv = sys.argv
         with scoped_game_profile(target_profile, profiles=self.profiles or None) as prof:
             try:
                 sys.argv = [f"bethesda-translate --game {prof.game_id}", *sub_args]
-                with redirect_stdout(buf):
+                with redirect_stdout(buf), redirect_stderr(err_buf):
                     rc = int(eet_tool_impl.main() or 0)
             except SystemExit as exc:
                 rc = int(exc.code) if isinstance(exc.code, int) else 1
             finally:
                 sys.argv = old_argv
         raw = buf.getvalue().strip()
+        err_raw = err_buf.getvalue().strip()
         try:
             parsed = json.loads(raw) if raw else {}
         except ValueError:
             parsed = {"raw": raw}
-        return {"returncode": rc, "data": parsed}
+        result: dict[str, Any] = {"returncode": rc, "data": parsed}
+        if rc != 0 and err_raw:
+            result["error"] = err_raw
+        return result
 
     def _invoke_cli(self, sub_args: list[str]) -> dict[str, Any]:
         sess = self._require_project()
@@ -861,6 +866,9 @@ class WorkerServer:
                     raise WorkerError("conflict", f"op_id '{op_id}' already used with a different payload")
                 if existing.get("status") == "accepted" and isinstance(existing.get("outcome"), dict):
                     return {**existing["outcome"], "op_id": op_id, "replayed": True, "status": "accepted"}
+                if existing.get("status") == "failed":
+                    err_hint = existing.get("error_text") or "non-zero returncode"
+                    raise WorkerError("conflict", f"op_id '{op_id}' previously failed ({err_hint}); use a new op_id after fixing the cause")
                 if existing.get("status") == "pending":
                     raise WorkerError("conflict", f"op_id '{op_id}' is still pending; inspect operation.status before retrying")
 
@@ -899,6 +907,15 @@ class WorkerServer:
             if op_id and st.db_path.is_file():
                 st.fail_worker_op(op_id=op_id, error_text=f"{type(exc).__name__}: {exc}")
             raise
+
+        rc = int(outcome.get("returncode") or 0)
+        if rc != 0:
+            err_text = str(outcome.get("error") or "").strip() or f"submit-task exited with returncode {rc}"
+            if op_id:
+                if st.db_path.is_file():
+                    st.fail_worker_op(op_id=op_id, error_text=err_text, outcome=outcome)
+                return {**outcome, "op_id": op_id, "replayed": False, "status": "failed"}
+            return {**outcome, "status": "failed"}
 
         if self._fault_hook is not None:
             self._fault_hook("after_translation_commit")

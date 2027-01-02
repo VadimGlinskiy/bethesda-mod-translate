@@ -902,15 +902,27 @@ class ProjectState:
         finally:
             conn.close()
 
-    def fail_worker_op(self, *, op_id: str, error_text: str) -> None:
+    def fail_worker_op(
+        self,
+        *,
+        op_id: str,
+        error_text: str,
+        outcome: dict[str, Any] | None = None,
+    ) -> None:
         conn = self._connect()
         try:
             with conn:
                 self._ensure_worker_ops_table(conn)
-                conn.execute(
-                    "UPDATE worker_ops SET status = 'failed', error_text = ?, recorded_at = ? WHERE op_id = ?",
-                    (error_text, time.time(), op_id),
-                )
+                if outcome is not None:
+                    conn.execute(
+                        "UPDATE worker_ops SET status = 'failed', outcome_json = ?, error_text = ?, recorded_at = ? WHERE op_id = ?",
+                        (json.dumps(outcome, ensure_ascii=False), error_text, time.time(), op_id),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE worker_ops SET status = 'failed', error_text = ?, recorded_at = ? WHERE op_id = ?",
+                        (error_text, time.time(), op_id),
+                    )
         finally:
             conn.close()
 

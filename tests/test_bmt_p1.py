@@ -161,6 +161,31 @@ class TestBmtP1(unittest.TestCase):
                 ws._operation_status({"op_id": "op-other"})
             self.assertEqual(ctx_cor.exception.code, "internal_error")
 
+    def test_failed_submit_records_failed_status_and_stderr(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="bmt_fail_op_") as td:
+            base = Path(td)
+            _, work = _prepare_project(base, game="fallout4")
+            ws = _make_worker()
+            ws._project_open({"work_dir": str(work), "game": "fallout4", "read_only": False})
+            ws._task_next({"pack_scenes": True, "inline": True})
+            bad = base / "bad.json"
+            bad.write_text("{not json", encoding="utf-8")
+
+            res = ws._task_submit({"task_id": "missing_task_id", "response_path": str(bad), "op_id": "op-fail-1"})
+            self.assertEqual(res["returncode"], 3)
+            self.assertEqual(res["status"], "failed")
+            self.assertFalse(res["replayed"])
+            self.assertTrue(res.get("error"))
+
+            op = ws._operation_status({"op_id": "op-fail-1"})
+            self.assertEqual(op["status"], "failed")
+            self.assertIn("TASK ERROR", op["error_text"])
+            self.assertEqual((op["outcome"] or {}).get("returncode"), 3)
+
+            with self.assertRaises(WorkerError) as ctx:
+                ws._task_submit({"task_id": "missing_task_id", "response_path": str(bad), "op_id": "op-fail-1"})
+            self.assertEqual(ctx.exception.code, "conflict")
+
     def test_bmt10_crash_recovery_fault_injection(self) -> None:
         with tempfile.TemporaryDirectory(prefix="bmt10_") as td:
             base = Path(td)
