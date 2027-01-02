@@ -14,6 +14,66 @@ CLI = ROOT / "bethesda_translate.py"
 
 
 class Wm07McpServerTests(unittest.TestCase):
+    def test_server_restart_tool_reexecutes_and_keeps_mcp_transport(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            proc = subprocess.Popen(
+                [sys.executable, str(CLI), "mcp", "--stdio", "--allowed-root", td],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                cwd=td,
+            )
+            assert proc.stdin is not None and proc.stdout is not None
+            def send(message: dict) -> None:
+                proc.stdin.write(json.dumps(message) + "\n")
+                proc.stdin.flush()
+
+            def receive() -> dict:
+                return json.loads(proc.stdout.readline())
+
+            def cleanup() -> None:
+                try:
+                    if proc.stdin is not None and not proc.stdin.closed:
+                        proc.stdin.close()
+                except OSError:
+                    pass
+                try:
+                    proc.wait(timeout=5.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5.0)
+                for pipe in (proc.stdout, proc.stderr):
+                    if pipe is not None and not pipe.closed:
+                        pipe.close()
+
+            try:
+                send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+                self.assertEqual(receive()["id"], 1)
+                send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+                send({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+                tool_list = receive()
+                self.assertIn("bmt_server_restart", [tool["name"] for tool in tool_list["result"]["tools"]])
+                send({
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {"name": "bmt_server_restart", "arguments": {}},
+                })
+                restart = receive()
+                self.assertEqual(restart["id"], 3)
+                self.assertFalse(restart["result"]["isError"])
+                self.assertIn("restart_requested", restart["result"]["content"][0]["text"])
+                send({"jsonrpc": "2.0", "id": 4, "method": "ping", "params": {}})
+                ping = receive()
+                self.assertEqual(ping, {"jsonrpc": "2.0", "id": 4, "result": {}})
+                proc.stdin.close()
+                self.assertEqual(proc.wait(timeout=5.0), 0)
+                self.assertEqual(proc.stdout.readline(), "")
+            finally:
+                cleanup()
+
     def test_mcp_stdio_handshake_tools_and_allowed_root_guard(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             allowed = Path(td) / "allowed"

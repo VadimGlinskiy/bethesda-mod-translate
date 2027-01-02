@@ -7,6 +7,7 @@ Run:
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, TextIO
@@ -255,6 +256,11 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "bmt_server_restart",
+        "description": "Reply, then re-execute this MCP process while keeping its stdio connection open.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
 ]
 
 _TOOL_TO_METHOD: dict[str, str] = {
@@ -297,6 +303,7 @@ class McpStdioServer:
         self.stderr = stderr if stderr is not None else sys.stderr
         self.profiles = profiles or {}
         self.allowed_roots = [p.resolve() for p in (allowed_roots or [])]
+        self._restart_requested = False
         self._worker_out = _CaptureIO()
         self.worker = WorkerServer(
             stdin=_EmptyIO(),
@@ -390,6 +397,24 @@ class McpStdioServer:
         if method == "tools/call":
             name = str(params.get("name") or "")
             args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+            if name == "bmt_server_restart":
+                self._restart_requested = True
+                self._emit({
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "result": {
+                        "isError": False,
+                        "content": [{
+                            "type": "text",
+                            "text": json.dumps({
+                                "request_id": "mcp",
+                                "ok": True,
+                                "result": {"restart_requested": True, "project_session_reset": True},
+                            }),
+                        }],
+                    },
+                })
+                return
             w_method = _TOOL_TO_METHOD.get(name)
             if w_method is None:
                 self._emit({"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32602, "message": f"Unknown tool: {name}"}})
@@ -424,8 +449,13 @@ class McpStdioServer:
         try:
             for line in self.stdin:
                 self.handle_line(line)
+                if self._restart_requested:
+                    break
         finally:
             self.worker.service.close_project()
+        if self._restart_requested:
+            argv = [sys.executable, *sys.argv[1:]] if getattr(sys, "frozen", False) else [sys.executable, *sys.argv]
+            os.execv(sys.executable, argv)
         return 0
 
 

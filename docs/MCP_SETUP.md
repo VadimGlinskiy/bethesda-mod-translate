@@ -13,7 +13,7 @@ python bethesda_translate.py setup --agent codex --allowed-root "D:\Mods" --json
 python bethesda_translate.py doctor --agent codex --json
 ```
 
-Проверьте регистрацию в `clients.codex` и ответ `server_probe`. Установщик проверяет `initialize`, `tools/list`, `bmt_engine_info` и `bmt_doctor`. Для подтверждения подключения переподключите сервер и вызовите `bmt_engine_info` в чате. После обновления сравните видимые параметры с [контрактом](../contracts/mcp_tools.md). Если отсутствует `mode` у `bmt_glossary_lookup`, проверьте путь к EXE или скрипту и откройте новую сессию.
+Проверьте регистрацию в `clients.codex` и ответ `server_probe`. Установщик проверяет `initialize`, `tools/list`, `bmt_engine_info` и `bmt_doctor`. После установки или обновления вызовите `bmt_server_restart`: сервер отправит ответ и переисполнит настроенный EXE, сохранив stdio-соединение. Активная сессия проекта сбрасывается, поэтому откройте проект заново. Снова вызовите `bmt_engine_info` и сверьте параметры с [контрактом](../contracts/mcp_tools.md). Если отсутствует `mode` у `bmt_glossary_lookup`, проверьте путь к EXE или скрипту и откройте новую сессию.
 
 ## Ручная регистрация в клиентах
 
