@@ -1,8 +1,8 @@
 # MCP Tool Contracts (`contracts/mcp_tools.md`)
 
-One shared MCP toolset serves all six Bethesda games. Project and plugin tools receive the game profile explicitly.
+One shared MCP toolset serves all six Bethesda games. Project tools receive the game profile explicitly.
 
-## Current Tools (27)
+## Current Tools (19)
 
 1. `bmt_engine_info` — handshake info, supported games, `default_work_dir`, `existing_work_projects`, capabilities.
 2. `bmt_project_inspect` — read-only discovery (`work_dir`, optional `xml_path`, `game`).
@@ -23,16 +23,6 @@ One shared MCP toolset serves all six Bethesda games. Project and plugin tools r
 17. `bmt_task_submit` — submits inline `response` dict **or** `response_path`, supports `worker`, `op_id` (idempotent replay), and `next=true` (combined submit + next).
 18. `bmt_operation_status` — recovers persisted outcome of `op_id` after disconnect.
 19. `bmt_finalize` — pre-flight validated XML assembly (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
-20. `bmt_plugin_inspect` — read-only parse and structural inspection of a binary plugin (`game`, `plugin_path`).
-21. `bmt_plugin_start` — extract and create/resume a normal BMT translation project from a plugin (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `only`, `localized_tables`).
-22. `bmt_plugin_migrate_xml` — attach an existing XML work project to a binary source using unique source-text matches, then unique record/field matches for changed-source reporting. Preserves its current BMT state and never transfers a translation across a changed source string (`game`, `plugin_path`, `work_dir`, explicit `encoding`, optional `localized_tables`).
-23. `bmt_plugin_finalize` — write accepted translations into a separate plugin output and verify exact expected bytes (`output_path`, optional `localized_outputs`). Its response includes the final `projection_package_path` for an exact ModQA diff.
-24. `bmt_plugin_verify` — validate a plugin and optionally compare it with a baseline plus projection package.
-25. `bmt_plugin_diff` — compare an output with the authorized patched result from its projection package.
-26. `bmt_plugin_update_preview` — read-only compare a new plugin source with an existing work project.
-27. `bmt_plugin_update` — create or resume a separate work revision under the stable logical mod name, carrying only translations accepted by the core remap rules. Ambiguous matches are left in the new project's review queue. Parameters are `work_dir`, `plugin_path`, optional `new_work_dir`, and optional `localized_tables`.
-
-Plugin tools require a built `bethesda-plugin-core` worker. BMT searches the sibling core checkout for a release/debug binary, then uses `BETHESDA_PLUGIN_CORE_EXE` when configured. The `encoding` field is mandatory because the byte encoding belongs to the actual plugin data and must not be inferred solely from its game. MCP path authorization covers plugin, baseline, package, output and nested localized-table paths.
 
 ## Lookup and task compatibility
 
@@ -40,10 +30,6 @@ Plugin tools require a built `bethesda-plugin-core` worker. BMT searches the sib
 - `exact` restricts BDD results to exact matches. `auto` also considers normalized matches and falls back to broader search when neither exists. `examples` and `full` allow broader results. Inspect the returned status before treating an empty result as a missing term.
 - `only` is a project-start option. `bmt_task_next` cannot narrow a wider queue by category. `bmt_project_start` already opens the project. Check progress before continuing existing work.
 - Use only parameters advertised by the connected server. `compact_ack` is a Worker option outside the current MCP input schema. If `mode` is missing from the lookup schema after an upgrade, check the configured executable and reconnect the client.
-- Plugin start stores the source plugin fingerprint, projection package and EET projection in `state/plugin`. Resuming the same project does not extract again. Queue dispatch and submission fail if any bound source or localized table changes.
-- Plugin finalization never overwrites the source. It writes a new output file and an internal manifest under `state/plugin/output-manifests`.
-- `bmt_plugin_update` creates or resumes a new revision under the stable logical mod name, using `_v2`, `_v3` as needed. The old work folder and its translation history remain untouched. Review decisions are written to the new project's `reports/review.jsonl` and remain pending until imported and validated.
-- `bmt_plugin_migrate_xml` does not run fuzzy matching. It requires the original XML source in the manifest and stores a hash-bound, one-to-one row map. Only exact source-text matches can carry translations. A changed-source or unmatched row is left untranslated for review or new translation.
 
 ## Payload Delivery Tiers
 

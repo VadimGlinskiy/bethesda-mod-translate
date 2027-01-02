@@ -80,7 +80,8 @@ class Wm07McpServerTests(unittest.TestCase):
             names = [t["name"] for t in tl["result"]["tools"]]
             self.assertIn("bmt_engine_info", names)
             self.assertIn("bmt_project_open", names)
-            for name in (
+            self.assertIn("bmt_update", names)
+            for removed in (
                 "bmt_plugin_inspect",
                 "bmt_plugin_start",
                 "bmt_plugin_migrate_xml",
@@ -88,9 +89,9 @@ class Wm07McpServerTests(unittest.TestCase):
                 "bmt_plugin_verify",
                 "bmt_plugin_diff",
                 "bmt_plugin_update_preview",
-                "bmt_update",
+                "bmt_plugin_update",
             ):
-                self.assertIn(name, names)
+                self.assertNotIn(removed, names)
             self.assertEqual(len(names), len(set(names)))  # No conflicting duplicate tool names
 
             c_info = rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "bmt_engine_info", "arguments": {}}})
@@ -109,44 +110,6 @@ class Wm07McpServerTests(unittest.TestCase):
             })
             self.assertTrue(c_esc["result"]["isError"])
             self.assertIn("forbidden_path", c_esc["result"]["content"][0]["text"])
-
-            c_plugin_esc = rpc({
-                "jsonrpc": "2.0", "id": 8, "method": "tools/call",
-                "params": {"name": "bmt_plugin_inspect", "arguments": {"game": "fallout4", "plugin_path": str(outside / "mod.esp")}},
-            })
-            self.assertTrue(c_plugin_esc["result"]["isError"])
-            self.assertIn("forbidden_path", c_plugin_esc["result"]["content"][0]["text"])
-
-            c_plugin_migrate_esc = rpc({
-                "jsonrpc": "2.0", "id": 10, "method": "tools/call",
-                "params": {
-                    "name": "bmt_plugin_migrate_xml",
-                    "arguments": {
-                        "game": "fallout4",
-                        "plugin_path": str(outside / "mod.esp"),
-                        "work_dir": str(wd),
-                        "encoding": "utf8",
-                    },
-                },
-            })
-            self.assertTrue(c_plugin_migrate_esc["result"]["isError"])
-            self.assertIn("forbidden_path", c_plugin_migrate_esc["result"]["content"][0]["text"])
-
-            c_table_esc = rpc({
-                "jsonrpc": "2.0", "id": 9, "method": "tools/call",
-                "params": {
-                    "name": "bmt_plugin_start",
-                    "arguments": {
-                        "game": "fallout4",
-                        "plugin_path": str(xml),
-                        "work_dir": str(wd),
-                        "encoding": "utf8",
-                        "localized_tables": [{"kind": "strings", "source_path": str(outside / "Table.STRINGS")}],
-                    },
-                },
-            })
-            self.assertTrue(c_table_esc["result"]["isError"])
-            self.assertIn("forbidden_path", c_table_esc["result"]["content"][0]["text"])
 
             # Unknown tool returns JSON-RPC error -32602
             c_bad = rpc({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "no_such_tool", "arguments": {}}})

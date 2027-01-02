@@ -39,7 +39,7 @@ SKILL_FILES = [
     "references/skyrim.md", "references/fallout4.md", "references/fallout3.md",
     "references/vegas.md", "references/oblivion.md", "references/morrowind.md",
     "docs/MCP_SETUP.md", "docs/CLIENTS.md", "docs/INSTALL_LAYOUT.md",
-    "docs/install/README.md", "docs/PLUGIN_WORKFLOW.md", "contracts/mcp_tools.md",
+    "docs/install/README.md", "docs/REFERENCE.md", "contracts/mcp_tools.md",
 ]
 
 
@@ -116,38 +116,6 @@ def copy_assets(app_dir: Path, *, with_sqlite: bool, skip_bdd: bool) -> dict:
                     shutil.copy2(db, dst_game / db.name)
                     copied["bdd_sqlite"] += 1
     return copied
-
-
-def copy_core_worker(app_dir: Path, core_exe_value: str | None) -> dict | None:
-    if not core_exe_value:
-        return None
-    core_exe = Path(core_exe_value).expanduser().resolve()
-    if not core_exe.is_file() or core_exe.name not in {"bethesda-plugin-core.exe", "bethesda-plugin-core"}:
-        raise SystemExit(f"invalid Bethesda Plugin Core executable: {core_exe}")
-    core_root = next(
-        (
-            parent
-            for parent in core_exe.parents
-            if (parent / "LICENSE").is_file()
-            and (parent / "THIRD_PARTY_NOTICES.md").is_file()
-            and (parent / "third_party_licenses").is_dir()
-        ),
-        None,
-    )
-    if core_root is None:
-        raise SystemExit(f"core license bundle not found above executable: {core_exe}")
-
-    core_bundle = app_dir / "core-licenses"
-    core_bundle.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(core_exe, app_dir / core_exe.name)
-    shutil.copy2(core_root / "LICENSE", core_bundle / "LICENSE")
-    shutil.copy2(core_root / "THIRD_PARTY_NOTICES.md", core_bundle / "THIRD_PARTY_NOTICES.md")
-    shutil.copytree(core_root / "third_party_licenses", core_bundle / "third_party_licenses", dirs_exist_ok=True)
-    return {
-        "executable": core_exe.name,
-        "version_source": str(core_exe),
-        "license_files": sum(1 for path in (core_bundle / "third_party_licenses").rglob("*") if path.is_file()),
-    }
 
 
 def stage_package(version: str, app_dir: Path) -> Path:
@@ -232,12 +200,6 @@ def _mcp_smoke(exe: Path, timeout: float = 40.0) -> dict:
     tool_names = sorted(t.get("name", "") for t in tools if t.get("name"))
     required_tools = {
         "bmt_engine_info",
-        "bmt_plugin_inspect",
-        "bmt_plugin_start",
-        "bmt_plugin_finalize",
-        "bmt_plugin_verify",
-        "bmt_plugin_diff",
-        "bmt_plugin_update_preview",
     }
     missing_required_tools = sorted(required_tools - set(tool_names))
     return {
@@ -269,17 +231,6 @@ def smoke_from_cyrillic_space_path(zip_path: Path, version: str) -> dict:
         except ValueError:
             pass
     mcp = _mcp_smoke(exe)
-    doctor_proc = subprocess.run(
-        [str(exe), "doctor", "--json"], capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=90,
-    )
-    plugin_core: dict = {"available": False, "compatible": False, "reason": "doctor_failed"}
-    if doctor_proc.returncode == 0:
-        try:
-            doctor = json.loads(doctor_proc.stdout)
-            plugin_core = doctor.get("plugin_core") or plugin_core
-        except ValueError:
-            plugin_core = {"available": False, "compatible": False, "reason": "invalid_doctor_json"}
     shutil.rmtree(base, ignore_errors=True)
     return {
         "extract_path_sample": str(exe.parent),
@@ -287,7 +238,6 @@ def smoke_from_cyrillic_space_path(zip_path: Path, version: str) -> dict:
         "game_count": len(games),
         "game_ids": [g.get("game") for g in games],
         "mcp": mcp,
-        "plugin_core": plugin_core,
     }
 
 
@@ -303,10 +253,6 @@ def main() -> int:
         help="PyInstaller output root, useful when the default EXE directory is in use",
     )
     ap.add_argument(
-        "--core-exe",
-        help="optional built bethesda-plugin-core worker to bundle beside the portable BMT executable",
-    )
-    ap.add_argument(
         "--report-path",
         default="reports/portable_build_report.json",
         help="write the machine-readable build report to this path",
@@ -319,7 +265,6 @@ def main() -> int:
         dist_root = ROOT / dist_root
     app_dir = dist_root / APP_NAME if args.skip_build else run_pyinstaller(dist_root)
     assets = copy_assets(app_dir, with_sqlite=args.with_sqlite, skip_bdd=args.skip_bdd)
-    bundled_core = copy_core_worker(app_dir, args.core_exe)
     pkg_root = stage_package(args.version, app_dir)
     zip_path = make_zip(pkg_root, args.version)
     zip_sha = sha256_file(zip_path)
@@ -338,7 +283,6 @@ def main() -> int:
         "zip_sha256": zip_sha,
         "package_dir": str(pkg_root),
         "assets": assets,
-        "plugin_core": bundled_core,
         "bdd_bundled": not args.skip_bdd,
         "sqlite_bundled": args.with_sqlite,
         "redistribution_note": "BDD are third-party 1C/Akella/Bethesda localization data; see packaging/REDISTRIBUTION.md",
@@ -353,10 +297,7 @@ def main() -> int:
     log(json.dumps({"zip": zip_path.name, "MB": round(zip_path.stat().st_size / 1e6, 1),
                     "games": smoke["game_count"], "mcp_tools": smoke["mcp"]["tool_count"],
                     "report": str(report_path)}, ensure_ascii=False))
-    core_ok = bundled_core is None or (
-        smoke["plugin_core"].get("available") and smoke["plugin_core"].get("compatible")
-    )
-    ok = smoke["game_count"] == 6 and not smoke["mcp"]["missing_required_tools"] and core_ok
+    ok = smoke["game_count"] == 6 and not smoke["mcp"]["missing_required_tools"]
     return 0 if ok else 3
 
 

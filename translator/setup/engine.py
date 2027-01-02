@@ -229,9 +229,6 @@ def run_doctor(
     runtime = discover_runtime(root, explicit_path=explicit_runtime, env=environ)
     det = detect_clients(home=h, cwd=c, env=environ)
     bdds = check_all_bdds(profiles)
-    from translator.plugin_project import plugin_core_doctor
-
-    plugin_core = plugin_core_doctor(environ.get("BETHESDA_PLUGIN_CORE_EXE") or None)
 
     client_reports: dict[str, Any] = {}
     targets = [get_client_spec(agent).client_id] if agent else [x["id"] for x in det["clients"]]
@@ -282,7 +279,6 @@ def run_doctor(
         "ok": runtime.status == "ready" and (probe_res is None or bool(probe_res["ok"])),
         "runtime": runtime.to_dict(),
         "server_probe": probe_res,
-        "plugin_core": plugin_core,
         "clients": client_reports,
         "bdd": bdds,
         "shared_paths": inspect_shared_paths(),

@@ -54,14 +54,6 @@ CAPABILITIES = (
     "task.submit",
     "operation.status",
     "finalize",
-    "plugin.inspect",
-    "plugin.start",
-    "plugin.migrate.xml",
-    "plugin.finalize",
-    "plugin.verify",
-    "plugin.diff",
-    "plugin.update.preview",
-    "plugin.update.apply",
     "session.pause",
     "session.resume",
     "session.cancel",
@@ -97,7 +89,6 @@ class WorkerServer:
         self.cancel_event = threading.Event()
         self.started_at = time.time()
         self._out_lock = threading.Lock()
-        self._plugin_core_client = None
         self._fault_hook = None  # optional callable(stage: str) for crash-recovery tests (BMT-10)
         self._handlers = {
             "engine.info": self._engine_info,
@@ -121,14 +112,6 @@ class WorkerServer:
             "task.submit": self._task_submit,
             "operation.status": self._operation_status,
             "finalize": self._finalize,
-            "plugin.inspect": self._plugin_inspect,
-            "plugin.start": self._plugin_start,
-            "plugin.migrate.xml": self._plugin_migrate_xml,
-            "plugin.finalize": self._plugin_finalize,
-            "plugin.verify": self._plugin_verify,
-            "plugin.diff": self._plugin_diff,
-            "plugin.update.preview": self._plugin_update_preview,
-            "plugin.update.apply": self._plugin_update_apply,
             "session.pause": self._session_pause,
             "session.resume": self._session_resume,
             "session.cancel": self._session_cancel,
@@ -399,238 +382,6 @@ class WorkerServer:
         self.cancel_event.clear()
         self.pause_event.clear()
         return {**res, "session": sess.to_dict()}
-
-    @staticmethod
-    def _plugin_json_arg(value: Any, label: str) -> tuple[str | None, Path | None]:
-        if value is None:
-            return None, None
-        if not isinstance(value, list) or len(value) > 3 or any(not isinstance(item, dict) for item in value):
-            raise WorkerError("bad_request", f"{label} must be an array of at most three objects")
-        import tempfile
-        path = Path(tempfile.gettempdir()) / f"bmt-{label}-{os.getpid()}-{time.time_ns()}.json"
-        try:
-            path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
-        except OSError as exc:
-            raise WorkerError("internal_error", f"cannot stage {label}: {exc}") from exc
-        return str(path), path
-
-    @staticmethod
-    def _remove_plugin_json_arg(path: Path | None) -> None:
-        if path is not None:
-            try:
-                path.unlink(missing_ok=True)
-            except OSError:
-                pass
-
-    def _plugin_inspect(self, params: dict[str, Any]) -> dict[str, Any]:
-        game = str(params.get("game") or "").strip()
-        plugin_path = str(params.get("plugin_path") or "").strip()
-        if not game or not plugin_path:
-            raise WorkerError("bad_request", "game and plugin_path are required")
-        with self._plugin_core_context():
-            result = self._invoke_cli_for_game(game, ["plugin-inspect", game, plugin_path])
-        if result["returncode"] != 0:
-            raise WorkerError("plugin_error", str(result.get("data", {}).get("error") or result))
-        return result["data"]
-
-    def _plugin_start(self, params: dict[str, Any]) -> dict[str, Any]:
-        game = str(params.get("game") or "").strip()
-        plugin_path = str(params.get("plugin_path") or "").strip()
-        work_dir = str(params.get("work_dir") or "").strip()
-        encoding = str(params.get("encoding") or "").strip()
-        if not game or not plugin_path or not work_dir or not encoding:
-            raise WorkerError("bad_request", "game, plugin_path, work_dir, and explicit encoding are required")
-        args = ["plugin-start", game, plugin_path, "--work", work_dir, "--encoding", encoding]
-        only = params.get("only")
-        if isinstance(only, list):
-            only = ",".join(str(item).strip() for item in only if str(item).strip())
-        if isinstance(only, str) and only.strip():
-            args.extend(["--only", only.strip()])
-        staged_path: Path | None = None
-        tables_arg, staged_path = self._plugin_json_arg(params.get("localized_tables"), "localized-tables")
-        if tables_arg:
-            args.extend(["--localized-tables-json", tables_arg])
-        try:
-            with self._plugin_core_context():
-                result = self._invoke_cli_for_game(game, args)
-        finally:
-            self._remove_plugin_json_arg(staged_path)
-        if result["returncode"] != 0:
-            raise WorkerError("plugin_error", str(result.get("data", {}).get("error") or result))
-        from translator.plugin_project import _read_plugin_meta
-        metadata = _read_plugin_meta(Path(work_dir).resolve())
-        if not metadata:
-            raise WorkerError("internal_error", "plugin-start returned without project metadata")
-        sess = self.service.open_project(
-            work_dir,
-            xml_path=str(metadata["source_xml_path"]),
-            game=game,
-            read_only=bool(params.get("read_only", False)),
-        )
-        self.cache.clear()
-        self.cancel_event.clear()
-        self.pause_event.clear()
-        return {**result["data"], "session": sess.to_dict()}
-
-    def _plugin_finalize(self, params: dict[str, Any]) -> dict[str, Any]:
-        sess = self._require_project()
-        output_path = str(params.get("output_path") or "").strip()
-        if not output_path:
-            raise WorkerError("bad_request", "output_path is required")
-        staged_path: Path | None = None
-        tables_arg, staged_path = self._plugin_json_arg(params.get("localized_outputs"), "localized-outputs")
-        args = ["plugin-finalize", "--work", str(sess.work_dir), "--output", output_path]
-        if tables_arg:
-            args.extend(["--localized-outputs-json", tables_arg])
-        try:
-            with self._plugin_core_context(sess.work_dir):
-                result = self._invoke_cli(args)
-        finally:
-            self._remove_plugin_json_arg(staged_path)
-        if result["returncode"] != 0:
-            raise WorkerError("plugin_error", str(result.get("data", {}).get("error") or result))
-        return result["data"]
-
-    def _plugin_migrate_xml(self, params: dict[str, Any]) -> dict[str, Any]:
-        game = str(params.get("game") or "").strip()
-        plugin_path = str(params.get("plugin_path") or "").strip()
-        work_dir = str(params.get("work_dir") or "").strip()
-        encoding = str(params.get("encoding") or "").strip()
-        if not game or not plugin_path or not work_dir or not encoding:
-            raise WorkerError("bad_request", "game, plugin_path, work_dir, and encoding are required")
-        args = ["plugin-migrate-xml", game, plugin_path, "--work", work_dir, "--encoding", encoding]
-        staged_path: Path | None = None
-        tables_arg, staged_path = self._plugin_json_arg(params.get("localized_tables"), "localized-migrate")
-        if tables_arg:
-            args.extend(["--localized-tables-json", tables_arg])
-        try:
-            with self._plugin_core_context(Path(work_dir)):
-                result = self._invoke_cli(args)
-        finally:
-            self._remove_plugin_json_arg(staged_path)
-        if result["returncode"] != 0:
-            raise WorkerError("plugin_error", str(result.get("data", {}).get("error") or result))
-        return result["data"]
-
-    def _plugin_verify(self, params: dict[str, Any]) -> dict[str, Any]:
-        game = str(params.get("game") or (self.service.active.game if self.service.active else "")).strip()
-        plugin_path = str(params.get("plugin_path") or "").strip()
-        if not game or not plugin_path:
-            raise WorkerError("bad_request", "game and plugin_path are required")
-        args = ["plugin-verify", game, plugin_path]
-        for key, option in (("baseline_path", "--baseline"), ("package_path", "--package")):
-            if params.get(key):
-                args.extend([option, str(params[key])])
-        staged_path: Path | None = None
-        tables_arg, staged_path = self._plugin_json_arg(params.get("localized_tables"), "localized-verify")
-        if tables_arg:
-            args.extend(["--localized-tables-json", tables_arg])
-        try:
-            with self._plugin_core_context():
-                result = self._invoke_cli_for_game(game, args)
-        finally:
-            self._remove_plugin_json_arg(staged_path)
-        if result["returncode"] != 0:
-            raise WorkerError("plugin_error", str(result.get("data", {}).get("error") or result))
-        return result["data"]
-
-    def _plugin_diff(self, params: dict[str, Any]) -> dict[str, Any]:
-        game = str(params.get("game") or (self.service.active.game if self.service.active else "")).strip()
-        baseline = str(params.get("baseline_path") or "").strip()
-        output = str(params.get("output_path") or "").strip()
-        package = str(params.get("package_path") or "").strip()
-        if not game or not baseline or not output or not package:
-            raise WorkerError("bad_request", "game, baseline_path, output_path, and package_path are required")
-        args = ["plugin-diff", game, "--baseline", baseline, "--output", output, "--package", package]
-        staged_path: Path | None = None
-        tables_arg, staged_path = self._plugin_json_arg(params.get("localized_tables"), "localized-diff")
-        if tables_arg:
-            args.extend(["--localized-tables-json", tables_arg])
-        try:
-            with self._plugin_core_context():
-                result = self._invoke_cli_for_game(game, args)
-        finally:
-            self._remove_plugin_json_arg(staged_path)
-        if result["returncode"] != 0:
-            raise WorkerError("plugin_error", str(result.get("data", {}).get("error") or result))
-        return result["data"]
-
-    def _plugin_update_preview(self, params: dict[str, Any]) -> dict[str, Any]:
-        work_dir = str(params.get("work_dir") or "").strip()
-        plugin_path = str(params.get("plugin_path") or "").strip()
-        if not work_dir or not plugin_path:
-            raise WorkerError("bad_request", "work_dir and plugin_path are required")
-        args = ["plugin-update-preview", "--work", work_dir, "--plugin-path", plugin_path]
-        staged_path: Path | None = None
-        tables_arg, staged_path = self._plugin_json_arg(params.get("localized_tables"), "localized-preview")
-        if tables_arg:
-            args.extend(["--localized-tables-json", tables_arg])
-        try:
-            with self._plugin_core_context(Path(work_dir)):
-                result = self._invoke_cli(args)
-        finally:
-            self._remove_plugin_json_arg(staged_path)
-        if result["returncode"] != 0:
-            raise WorkerError("plugin_error", str(result.get("data", {}).get("error") or result))
-        return result["data"]
-
-    def _plugin_update_apply(self, params: dict[str, Any]) -> dict[str, Any]:
-        work_dir = str(params.get("work_dir") or "").strip()
-        plugin_path = str(params.get("plugin_path") or "").strip()
-        new_work_dir = str(params.get("new_work_dir") or "").strip()
-        if not work_dir or not plugin_path:
-            raise WorkerError("bad_request", "work_dir and plugin_path are required")
-        args = ["plugin-update", "--work", work_dir, "--plugin-path", plugin_path]
-        if new_work_dir:
-            args.extend(["--new-work", new_work_dir])
-        staged_path: Path | None = None
-        tables_arg, staged_path = self._plugin_json_arg(params.get("localized_tables"), "localized-update")
-        if tables_arg:
-            args.extend(["--localized-tables-json", tables_arg])
-        try:
-            with self._plugin_core_context(Path(work_dir)):
-                result = self._invoke_cli(args)
-        finally:
-            self._remove_plugin_json_arg(staged_path)
-        if result["returncode"] != 0:
-            raise WorkerError("plugin_error", str(result.get("data", {}).get("error") or result))
-        return result["data"]
-
-    def _plugin_core_context(self, work_dir: Path | None = None):
-        from contextlib import contextmanager
-        from translator.plugin_project import CoreWorkerClient, _read_plugin_meta, resolve_core_binary, use_core_worker
-
-        explicit = None
-        if work_dir is not None:
-            metadata = _read_plugin_meta(work_dir)
-            if metadata:
-                explicit = metadata.get("core_binary_path")
-        binary = resolve_core_binary(explicit)
-        if (
-            self._plugin_core_client is None
-            or self._plugin_core_client.binary != binary
-            or self._plugin_core_client.broken
-            or self._plugin_core_client.process.poll() is not None
-        ):
-            self._close_plugin_core()
-            self._plugin_core_client = CoreWorkerClient(binary)
-
-        @contextmanager
-        def bind():
-            with use_core_worker(self._plugin_core_client):
-                yield
-
-        return bind()
-
-    def _close_plugin_core(self) -> None:
-        client = self._plugin_core_client
-        self._plugin_core_client = None
-        if client is not None:
-            try:
-                client.close()
-            except Exception as exc:  # noqa: BLE001
-                self.stderr.write(f"[bmt-worker] cannot close plugin core worker: {type(exc).__name__}: {exc}\n")
-                self.stderr.flush()
 
     def _estimate(self, params: dict[str, Any]) -> dict[str, Any]:
         raw_game = str(params.get("game") or (self.service.active.game if self.service.active else "")).strip()
@@ -1275,5 +1026,4 @@ class WorkerServer:
                 self.handle_line(line)
         finally:
             self.service.close_project()
-            self._close_plugin_core()
         return 0
