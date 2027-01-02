@@ -88,6 +88,8 @@ class ExplicitProfanityTests(unittest.TestCase):
             "Это очень плохо.",
             "Имя NPC: Asuka.",
             "Debate club.",
+            "Нельзя отрицать тихую и плохую погоду.",
+            "Товарищи подстрахуют нас на входе.",
         ):
             with self.subTest(text=text):
                 self.assertFalse(contains_explicit_profanity(text))
