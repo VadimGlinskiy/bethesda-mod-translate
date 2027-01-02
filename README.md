@@ -33,23 +33,24 @@ flowchart LR
 
 Поиск по индексу Oblivion BDD (`51 369` строк, `47.9 MB`, Python 3.15.2): `5×` точных запросов по `idx_lower` — **`0.54 ms`**; `5×` подстрочных `LIKE '%…%'` — `331.93 ms`. Подробнее и скрипты воспроизведения — в [reports/token_comparison.md](reports/token_comparison.md), [reports/runtime_call_metrics.json](reports/runtime_call_metrics.json) и [reports/bdd_search_index_benchmark.json](reports/bdd_search_index_benchmark.json).
 
-## Установка
+## Установка (Portable для Windows, Python не нужен)
 
-Отправьте агенту один запрос:
+Единственный пользовательский способ установки — готовая **portable-сборка** `BethesdaModTranslate-*.zip` из [Releases](https://github.com/VadimGlinskiy/bethesda-mod-translate/releases) (Python и Git не требуются).
 
-> Установи навык `bethesda-mod-translate` из https://github.com/VadimGlinskiy/bethesda-mod-translate для текущего клиента через штатный установщик `bethesda_translate.py setup --agent <id> --json` (сначала клонируй репозиторий в постоянную папку, затем запусти `setup` и `doctor --agent <id> --json`). Не выдумывай `--allowed-root` сам и не проси меня править конфиг вручную, пока не попробуешь `setup`. Сохрани остальные серверы, настройки и проекты. Перевод пока не начинай. Если `setup` заблокирован, покажи точную ошибку и вывод `--dry-run --json`. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
+1. Скачайте последний `BethesdaModTranslate-*.zip` со страницы [Releases](https://github.com/VadimGlinskiy/bethesda-mod-translate/releases) и распакуйте целиком в постоянную папку (например, `D:\Tools\BethesdaModTranslate`).
+2. Отправьте агенту один запрос (указав вашу папку с распакованным `bethesda-translate.exe`):
+
+> Установи навык `bethesda-mod-translate` из portable-сборки в `D:\Tools\BethesdaModTranslate` для текущего клиента через штатный установщик `.\bethesda-translate.exe setup --agent <id> --json` и проверь `.\bethesda-translate.exe doctor --agent <id> --json`. Не выдумывай `--allowed-root` сам и не проси меня править конфиг вручную, пока не попробуешь `setup`. Сохрани остальные серверы, настройки и проекты. Перевод пока не начинай. Если `setup` заблокирован, покажи точную ошибку и вывод `--dry-run --json`. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
 
 Если папка с экспортами XML уже есть, можно сразу добавить в запрос «разреши доступ к папке `D:\Mods`» — или указать её позже при первом переводе.
 
 <details>
 <summary>Что произойдёт после отправки запроса</summary>
 
-1. **Проверка окружения.** Агент определит текущий клиент и проверит, есть ли `git` и Python 3.10+. Если Python нет, предложит поставить его через `winget` или использовать portable-сборку для Windows.
-2. **Загрузка движка.** Если репозитория ещё нет на диске, агент склонирует его в постоянную папку (не во временную — в ней хранятся движок, архивы баз и папка `work/`).
-3. **Копирование навыка.** Установщик `bethesda_translate.py setup` скопирует `SKILL.md` и карточки игр в каталог навыков вашего клиента и запишет пути в общий файл `~/.config/bethesda-skills/paths.json`.
-4. **Настройка MCP с бэкапом.** Перед изменением конфига клиента создаётся резервная копия. В конфиг добавляется только сервер `bethesda_mod_translate`; остальные серверы, настройки и проекты остаются без изменений.
-5. **Проверка запуска и баз.** Установщик проверит, что MCP-сервер отвечает по stdio. `doctor` покажет статус BDD всех шести игр.
-6. **Переподключение и тест.** Если новый сервер ещё не виден в текущем чате, агент объяснит, как перезапустить или переподключить клиент. После этого он вызовет `bmt_engine_info`, чтобы подтвердить работу инструментов.
+1. **Копирование навыка.** Установщик `bethesda-translate.exe setup` определит каталог навыков вашего клиента, скопирует `SKILL.md` и карточки игр и запишет пути в общий файл `~/.config/bethesda-skills/paths.json`.
+2. **Настройка MCP с бэкапом.** Перед изменением конфига клиента создаётся резервная копия. В конфиг добавляется только сервер `bethesda_mod_translate` (указывающий на `bethesda-translate.exe`); остальные серверы, настройки и проекты остаются без изменений.
+3. **Проверка запуска и баз.** Установщик проверит, что MCP-сервер отвечает по stdio, а `doctor` покажет статус встроенных баз BDD всех шести игр.
+4. **Переподключение и тест.** Если новый сервер ещё не виден в текущем чате, агент объяснит, как перезапустить или переподключить клиент. После этого он вызовет `bmt_engine_info`, чтобы подтвердить работу инструментов.
 
 Перевод на этом этапе не запускается, и никакие ваши XML-файлы не изменяются.
 
@@ -60,69 +61,59 @@ flowchart LR
 
 Отправьте агенту этот запрос в новом чате:
 
-> Проверь установку `bethesda-mod-translate` без запуска перевода. Вызови в чате MCP-инструмент `bmt_engine_info` и покажи его реальный ответ (`version`, `mode`, число инструментов и игр). Отдельно выполни `doctor --agent <id> --json` из папки движка и покажи: путь к репозиторию, путь к установленному навыку, наличие записи в конфиге клиента и статус баз (BDD) для всех шести игр. Если `bmt_engine_info` не виден в списке инструментов — прямо скажи об этом и не подменяй проверку CLI.
+> Проверь установку `bethesda-mod-translate` без запуска перевода. Вызови в чате MCP-инструмент `bmt_engine_info` и покажи его реальный ответ (`version`, `mode`, число инструментов и игр). Отдельно выполни `.\bethesda-translate.exe doctor --agent <id> --json` из папки сборки и покажи: путь к движку, путь к установленному навыку, наличие записи в конфиге клиента и статус баз (BDD) для всех шести игр. Если `bmt_engine_info` не виден в списке инструментов — прямо скажи об этом и не подменяй проверку CLI.
 
-Как читать результат: если `bmt_engine_info` вернул ответ с **19 инструментами** и **6 играми**, а `doctor` показал установленный навык и базы — MCP подключён.
+Как читать результат: если `bmt_engine_info` вернул ответ с **22 инструментами** и **6 играми**, а `doctor` показал установленный навык и базы — MCP подключён.
 
 </details>
 
-Если клиент попросит подтвердить подключение, проверьте путь к движку. После перезапуска попросите агента проверить соединение в новом чате. Ответ `bmt_engine_info` подтверждает, что инструменты доступны в этой сессии.
+Если клиент попросит подтвердить подключение, проверьте путь к `bethesda-translate.exe`. После перезапуска попросите агента проверить соединение в новом чате. Ответ `bmt_engine_info` подтверждает, что инструменты доступны в этой сессии.
 
 <details>
 <summary>Клиенты и ручная установка</summary>
 
-Выберите своего клиента и замените путь к XML. Команды выполняются из папки исходников.
+Выберите своего клиента и замените путь к XML. Команды выполняются из распакованной папки с `bethesda-translate.exe`.
 
 | Клиент | Установка навыка и MCP |
 |---|---|
-| Claude Code | `python bethesda_translate.py setup --agent claude-code --allowed-root "D:\Mods"` |
-| Codex | `python bethesda_translate.py setup --agent codex --allowed-root "D:\Mods"` |
-| Gemini CLI | `python bethesda_translate.py setup --agent gemini-cli --allowed-root "D:\Mods"` |
-| OpenCode 1.x и 2.x | `python bethesda_translate.py setup --agent opencode --allowed-root "D:\Mods"` |
-| Antigravity | `python bethesda_translate.py setup --agent antigravity --allowed-root "D:\Mods"` |
-| Qwen Code | `python bethesda_translate.py setup --agent qwen-code --allowed-root "D:\Mods"` |
-| VS Code | `python bethesda_translate.py setup --agent vscode --allowed-root "D:\Mods"` |
-| GitHub Copilot CLI | `python bethesda_translate.py setup --agent copilot-cli --allowed-root "D:\Mods"` |
-| Kiro | `python bethesda_translate.py setup --agent kiro --allowed-root "D:\Mods"` |
+| Claude Code | `.\bethesda-translate.exe setup --agent claude-code --allowed-root "D:\Mods"` |
+| Codex | `.\bethesda-translate.exe setup --agent codex --allowed-root "D:\Mods"` |
+| Gemini CLI | `.\bethesda-translate.exe setup --agent gemini-cli --allowed-root "D:\Mods"` |
+| OpenCode 1.x и 2.x | `.\bethesda-translate.exe setup --agent opencode --allowed-root "D:\Mods"` |
+| Antigravity | `.\bethesda-translate.exe setup --agent antigravity --allowed-root "D:\Mods"` |
+| Qwen Code | `.\bethesda-translate.exe setup --agent qwen-code --allowed-root "D:\Mods"` |
+| VS Code | `.\bethesda-translate.exe setup --agent vscode --allowed-root "D:\Mods"` |
+| GitHub Copilot CLI | `.\bethesda-translate.exe setup --agent copilot-cli --allowed-root "D:\Mods"` |
+| Kiro | `.\bethesda-translate.exe setup --agent kiro --allowed-root "D:\Mods"` |
+
+Проверка после установки:
+
+```powershell
+.\bethesda-translate.exe doctor --agent opencode --json
+```
 
 Если клиент сам управляет MCP или в JSONC есть комментарии, используйте [отдельную установку навыка и регистрацию через клиент](docs/install/README.md#регистрация-через-клиент). Выберите один способ, чтобы не создавать второй сервер.
 
 [Пути и способы переподключения](docs/CLIENTS.md) · [Установка и диагностика](INSTALL.md) · [Ручная регистрация MCP](docs/MCP_SETUP.md)
 
-**Portable для Windows.** Если у вас есть готовая сборка, распакуйте её целиком. Из папки с EXE выполните команды для своего клиента. Отдельный Python не нужен.
+Установщик выбирает каталог навыка для клиента, копирует инструкции и карточки игр, сохраняет резервную копию изменяемого конфига и проверяет запуск сервера. Сохраните папку с `bethesda-translate.exe` по указанному при установке пути.
 
-```powershell
-.\bethesda-translate.exe setup --agent opencode --allowed-root "D:\Mods"
-.\bethesda-translate.exe doctor --agent opencode --json
-```
-
-**Из исходников.** Нужен Python 3.10 или новее. В Windows его можно установить через `winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements`. После установки откройте новый терминал. Если исходники уже есть, перейдите в их папку и пропустите клонирование.
-
-```powershell
-git clone https://github.com/VadimGlinskiy/bethesda-mod-translate.git
-cd bethesda-mod-translate
-python bethesda_translate.py setup --list
-python bethesda_translate.py setup --agent opencode --allowed-root "D:\Mods"
-python bethesda_translate.py doctor --agent opencode --json
-```
-
-Установщик выбирает каталог навыка для клиента, копирует инструкции и карточки игр, сохраняет резервную копию изменяемого конфига и проверяет запуск сервера. Сохраните папку движка по указанному при установке пути.
+*(Для разработчиков: сборка portable EXE из исходников выполняется через `python scripts/build_portable.py` с Python 3.12 и PyInstaller.)*
 
 </details>
 
 ## Обновление
 
-Отправьте агенту этот запрос, когда выйдет новая версия:
+1. Скачайте новый `BethesdaModTranslate-*.zip` из [Releases](https://github.com/VadimGlinskiy/bethesda-mod-translate/releases) и распакуйте в новую папку (прежнюю сохраните до проверки).
+2. Отправьте агенту запрос (указав путь к новой папке):
 
-> Обнови навык `bethesda-mod-translate` для текущего клиента: сделай `git pull` в папке репозитория (или проверь новую распакованную сборку), затем запусти `setup --upgrade --agent <id> --json` с сохранением моих `--allowed-root` и `doctor --agent <id> --json`. Папку `work/` и существующие проекты не трогай. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info`.
+> Обнови навык `bethesda-mod-translate` для текущего клиента из новой portable-сборки `D:\Tools\BethesdaModTranslate`: запусти `.\bethesda-translate.exe setup --upgrade --agent <id> --json` с сохранением моих `--allowed-root` и `.\bethesda-translate.exe doctor --agent <id> --json`. Папку `work/` и существующие проекты не трогай. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info`.
 
 <details>
 <summary>Что нужно знать при обновлении</summary>
 
-- **Ваши переводы в безопасности:** папка `work/` (очередь, принятые переводы, глоссарий и решения) при обновлении не изменяется.
+- **Ваши переводы в безопасности:** папка `work/` (очередь, принятые переводы, глоссарий и решения) при обновлении не изменяется; при переносе в новую папку просто скопируйте `work/` рядом с новым `bethesda-translate.exe` (или укажите её через `--allowed-root`).
 - **Корни доступа (`--allowed-root`):** при `--upgrade` передайте все нужные папки с XML, чтобы они сохранились в конфиге клиента.
-- **Из исходников:** достаточно `git pull` и `setup --upgrade --agent <id> --json`. Если менялся только код движка (`.py`), после `git pull` и перезапуска клиента он уже подхватится; `setup --upgrade` обязателен при изменении `SKILL.md`, карточек игр, контрактов или `engine.json`.
-- **Portable для Windows:** скачайте новый `BethesdaModTranslate-1.0.0.zip` из Releases, распакуйте в отдельную папку (старую лучше сохранить до проверки новой) и выполните `.\bethesda-translate.exe setup --upgrade --agent <id> --json`.
 - **Перезапуск:** после обновления полностью перезапустите клиент и проверьте связь через `bmt_engine_info`.
 
 </details>

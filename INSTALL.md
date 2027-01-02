@@ -1,23 +1,23 @@
-# Установка bethesda-mod-translate
+# Установка bethesda-mod-translate (Portable для Windows)
 
-Один сервер обслуживает Skyrim, Fallout 4, Fallout: New Vegas, Fallout 3, Oblivion и Morrowind.
+Один сервер обслуживает Skyrim, Fallout 4, Fallout: New Vegas, Fallout 3, Oblivion и Morrowind. Скачайте `BethesdaModTranslate-*.zip` из [Releases](https://github.com/VadimGlinskiy/bethesda-mod-translate/releases), распакуйте в постоянную папку (например, `D:\Tools\BethesdaModTranslate`) и отправьте агенту:
 
-> Установи навык `bethesda-mod-translate` из https://github.com/VadimGlinskiy/bethesda-mod-translate для текущего клиента через штатный установщик `bethesda_translate.py setup --agent <id> --json` (сначала клонируй репозиторий в постоянную папку, затем запусти `setup` и `doctor --agent <id> --json`). Не выдумывай `--allowed-root` сам и не проси меня править конфиг вручную, пока не попробуешь `setup`. Сохрани остальные серверы, настройки и проекты. Перевод пока не начинай. Если `setup` заблокирован, покажи точную ошибку и вывод `--dry-run --json`. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
+> Установи навык `bethesda-mod-translate` из portable-сборки в `D:\Tools\BethesdaModTranslate` для текущего клиента через штатный установщик `.\bethesda-translate.exe setup --agent <id> --json` и проверь `.\bethesda-translate.exe doctor --agent <id> --json`. Не выдумывай `--allowed-root` сам и не проси меня править конфиг вручную, пока не попробуешь `setup`. Сохрани остальные серверы, настройки и проекты. Перевод пока не начинай. Если `setup` заблокирован, покажи точную ошибку и вывод `--dry-run --json`. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
 
 Если папка с экспортами XML уже есть, можно сразу добавить в запрос «разреши доступ к папке `D:\Mods`» — или указать её позже при первом переводе.
 
 ## Ручная установка
 
-Выберите идентификатор клиента из [таблицы](docs/install/README.md). Пример для OpenCode из папки с исходниками (Python 3.10+).
+Выберите идентификатор клиента из [таблицы](docs/install/README.md). Пример для OpenCode из распакованной папки сборки (Python не нужен):
 
 ```powershell
-python bethesda_translate.py setup --list --json
-python bethesda_translate.py setup --agent opencode --allowed-root "D:\Mods" --dry-run --json
-python bethesda_translate.py setup --agent opencode --allowed-root "D:\Mods" --json
-python bethesda_translate.py doctor --agent opencode --json
+.\bethesda-translate.exe setup --list --json
+.\bethesda-translate.exe setup --agent opencode --allowed-root "D:\Mods" --dry-run --json
+.\bethesda-translate.exe setup --agent opencode --allowed-root "D:\Mods" --json
+.\bethesda-translate.exe doctor --agent opencode --json
 ```
 
-Для portable из каталога сборки замените `python bethesda_translate.py` на `.\bethesda-translate.exe`. В установленном навыке файл `engine.json` хранит путь `engine_root` и массив `engine_command`. Запускайте исполняемый файл и аргументы отдельно. Если пути недоступны, найдите рабочую копию движка до изменения настроек.
+В установленном навыке файл `engine.json` хранит путь `engine_root` и массив `engine_command`. Запускайте исполняемый файл и аргументы отдельно. Если пути недоступны, найдите рабочую копию движка до изменения настроек.
 
 - Поддерживаемые идентификаторы — `opencode`, `codex`, `claude-code`, `gemini-cli`, `antigravity`, `qwen-code`, `vscode`, `copilot-cli` и `kiro`.
 - Если найден только один клиент, можно опустить `--agent`. Для нескольких укажите `--agents codex,opencode`. Используйте `--all` только для установки во все обнаруженные клиенты.
