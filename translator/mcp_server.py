@@ -252,6 +252,7 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "task_id": {"type": "string"},
                 "response": {"type": "object"},
+                "translations": {"type": "object"},
                 "response_path": {"type": "string"},
                 "worker": {"type": "string"},
                 "op_id": {"type": "string"},
@@ -281,6 +282,7 @@ TOOLS: list[dict[str, Any]] = [
                 "output_path": {"type": "string"},
                 "dry_run": {"type": "boolean"},
                 "allow_partial": {"type": "boolean"},
+                "verify": {"type": "boolean"},
             },
         },
     },

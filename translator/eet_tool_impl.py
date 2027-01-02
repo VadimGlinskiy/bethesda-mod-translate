@@ -450,7 +450,7 @@ def build_translation_plan(esps: list, bdd_exact: dict, bdd_gcn: dict, tm: dict)
     bdd_auto, tm_auto, duplicate_map = {}, {}, {}
     status_issues, uncovered_fields = [], []
     tm_skipped = 0
-    seen_books, seen_info = {}, {}
+    seen_books, seen_info, seen_term_entity = {}, {}, {}
 
     def assign(idx: int, category: str) -> None:
         if idx in category_by_idx:
@@ -525,6 +525,13 @@ def build_translation_plan(esps: list, bdd_exact: dict, bdd_gcn: dict, tm: dict)
                     assign(idx, 'duplicate')
                     continue
                 seen_info[dedup_key] = idx
+        elif (grup, champ) not in DIAL_TEXT_FIELDS and (grup, champ) not in QUEST_TEXT_FIELDS and (grup, champ) not in SCRIPT_FIELDS and normalized:
+            te_key = (grup, champ, normalized)
+            if te_key in seen_term_entity:
+                duplicate_map[idx] = seen_term_entity[te_key]
+                assign(idx, 'duplicate')
+                continue
+            seen_term_entity[te_key] = idx
 
         if _has_prepare_handler(grup, champ):
             assign(idx, 'model')

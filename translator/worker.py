@@ -945,12 +945,27 @@ class WorkerServer:
         task_id = str(params.get("task_id") or "").strip()
         resp_path = str(params.get("response_path") or "").strip()
         inline_resp = params.get("response")
+        if inline_resp is None and isinstance(params.get("translations"), dict):
+            inline_resp = {"translations": params["translations"]}
         temp_file: Path | None = None
         if not task_id:
             raise WorkerError("bad_request", "task_id is required")
         if "/" in task_id or "\\" in task_id or ".." in task_id or "\x00" in task_id:
             raise WorkerError("bad_request", f"invalid task_id: {task_id}")
         if not resp_path and isinstance(inline_resp, dict):
+            inline_resp = dict(inline_resp)
+            inline_resp.setdefault("task_id", task_id)
+            if sess.project_id:
+                inline_resp.setdefault("project_id", sess.project_id)
+            if not inline_resp.get("dispatch_id"):
+                tf_task = sess.work_dir / "state" / "tasks" / f"{task_id}.json"
+                if tf_task.is_file():
+                    try:
+                        tdata = json.loads(tf_task.read_text(encoding="utf-8"))
+                        if isinstance(tdata, dict) and tdata.get("dispatch_id"):
+                            inline_resp["dispatch_id"] = str(tdata["dispatch_id"])
+                    except (OSError, ValueError):
+                        pass
             ans_dir = sess.work_dir / "state" / "answers"
             ans_dir.mkdir(parents=True, exist_ok=True)
             tag = hashlib.sha256(json.dumps(inline_resp, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:12]
@@ -1127,13 +1142,23 @@ class WorkerServer:
         if dry_run:
             args.append("--dry-run")
         res = self._invoke_cli(args)
-        return {
+        want_verify = bool(params["verify"]) if "verify" in params else True
+        verification = None
+        if want_verify and not dry_run and int(res.get("returncode") or 0) == 0:
+            try:
+                verification = self._verify_output({"xml_path": xml_path, "output_path": out_path})
+            except Exception as exc:
+                verification = {"ok": False, "error": str(exc)}
+        out = {
             **res,
             "stage": info.get("stage"),
             "categories": info.get("categories") or {},
             "would_block": would_block,
             "allow_partial": allow_partial,
         }
+        if verification is not None:
+            out["verification"] = verification
+        return out
 
     def _session_pause(self, _params: dict[str, Any]) -> dict[str, Any]:
         self.pause_event.set()

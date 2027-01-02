@@ -41,11 +41,16 @@ def find_exact_repeat_candidates(
         "SELECT term_key, context_key, translation FROM glossary_live WHERE status='approved'"
     ).fetchall()
     by_key: dict[tuple[str, str], set[str]] = {}
+    by_term_grup: dict[tuple[str, str], set[str]] = {}
     for tk, ck, tr in rows:
         if tr and str(tr).strip():
-            by_key.setdefault((str(tk), str(ck)), set()).add(str(tr).strip())
+            s_tk, s_ck, s_tr = str(tk), str(ck), str(tr).strip()
+            by_key.setdefault((s_tk, s_ck), set()).add(s_tr)
+            if s_ck.startswith('TERM:'):
+                by_term_grup.setdefault((s_tk, 'TERM'), set()).add(s_tr)
     unambiguous = {k: next(iter(vs)) for k, vs in by_key.items() if len(vs) == 1}
-    if not unambiguous:
+    unambiguous_term = {k: next(iter(vs)) for k, vs in by_term_grup.items() if len(vs) == 1}
+    if not unambiguous and not unambiguous_term:
         return []
 
     matches: list[dict[str, Any]] = []
@@ -59,8 +64,11 @@ def find_exact_repeat_candidates(
         comm = e.findtext('COMMENTAIRE') or ''
         sex = 'М' if 'Sex : Мужчина' in comm else ('Ж' if 'Sex : Женщина' in comm else '')
         tkey = norm_term_key(orig)
-        ckey = make_context_key(e.findtext('GRUP') or '', e.findtext('CHAMP') or '', sex)
+        grup = (e.findtext('GRUP') or '').strip().upper()
+        ckey = make_context_key(grup, e.findtext('CHAMP') or '', sex)
         trans = unambiguous.get((tkey, ckey))
+        if not trans and grup == 'TERM':
+            trans = unambiguous_term.get((tkey, 'TERM'))
         if not trans or not _is_safe_exact_match(orig, trans):
             continue
         matches.append({
@@ -111,3 +119,66 @@ def apply_exact_repeats(
         )
         applied += 1
     return applied
+
+
+_DATE_TOKEN_RE = re.compile(r'\b(\d{2}[/.\-]\d{2}[/.\-]\d{2,4})\b')
+_TRAILING_INT_RE = re.compile(r'^(.*?\b(?:level|stage|phase|tier|mark|mk|unit|station|entry|log|part|chapter|#)\s*)(\d+)$', re.IGNORECASE)
+
+
+def propagate_numeric_templates(
+    translated_pairs: dict[str, str],
+    pending_originals: dict[str, str],
+) -> dict[str, str]:
+    """Conservatively propagate date or invariant trailing-number templates without Russian case inflection.
+
+    Examples:
+      - 'Internal Email - Date: 14/09/2077' -> 'Внутренняя почта — дата: 14.09.2077'
+        propagates to 'Internal Email - Date: 17/09/2077' -> 'Внутренняя почта — дата: 17.09.2077'.
+      - 'Cloud Cover Level 2' -> 'Облачность, уровень 2'
+        propagates to 'Cloud Cover Level 11' -> 'Облачность, уровень 11'.
+    """
+    date_templates: dict[str, tuple[str, str]] = {}
+    num_templates: dict[str, tuple[str, str]] = {}
+
+    for orig, trad in translated_pairs.items():
+        if not orig or not trad:
+            continue
+        dm = _DATE_TOKEN_RE.findall(orig)
+        if len(dm) == 1:
+            d_orig = dm[0]
+            d_dots = d_orig.replace('/', '.').replace('-', '.')
+            if d_orig in trad:
+                skel = orig.replace(d_orig, '<DATE>', 1)
+                date_templates.setdefault(skel, (trad.replace(d_orig, '<DATE>', 1), 'keep'))
+            elif d_dots in trad:
+                skel = orig.replace(d_orig, '<DATE>', 1)
+                date_templates.setdefault(skel, (trad.replace(d_dots, '<DATE>', 1), 'dots'))
+        nm = _TRAILING_INT_RE.match(orig.strip())
+        if nm:
+            prefix, num = nm.group(1), nm.group(2)
+            if trad.rstrip().endswith(num):
+                skel = prefix.casefold() + '<INT>'
+                trad_prefix = trad.rstrip()[:-len(num)]
+                num_templates.setdefault(skel, (trad_prefix, num))
+
+    out: dict[str, str] = {}
+    for key, orig in pending_originals.items():
+        if not orig:
+            continue
+        dm = _DATE_TOKEN_RE.findall(orig)
+        if len(dm) == 1:
+            d_orig = dm[0]
+            skel = orig.replace(d_orig, '<DATE>', 1)
+            if skel in date_templates:
+                tpl, fmt = date_templates[skel]
+                d_val = d_orig.replace('/', '.').replace('-', '.') if fmt == 'dots' else d_orig
+                out[key] = tpl.replace('<DATE>', d_val, 1)
+                continue
+        nm = _TRAILING_INT_RE.match(orig.strip())
+        if nm:
+            prefix, num = nm.group(1), nm.group(2)
+            skel = prefix.casefold() + '<INT>'
+            if skel in num_templates:
+                trad_prefix, _ = num_templates[skel]
+                out[key] = trad_prefix + num
+    return out
