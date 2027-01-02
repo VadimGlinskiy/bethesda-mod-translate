@@ -116,7 +116,7 @@ def normalize_prose_outside_markers(
 
     Skipped for script records (SCPT / SCTX) so script syntax and quotes are never altered.
     """
-    if grup == 'SCPT' or champ == 'SCTX' or not translated:
+    if champ == 'SCTX' or not translated:
         return translated, False
 
     forb = set('ёЁ«»—–…“”‘’') if forbidden_glyphs is None else set(forbidden_glyphs)

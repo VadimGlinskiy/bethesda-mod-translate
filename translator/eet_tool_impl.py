@@ -426,6 +426,23 @@ def _has_prepare_handler(grup: str, champ: str) -> bool:
     return bool(grup and champ)
 
 
+_NOISE_STRIP_RE = re.compile(
+    r'<[^>]+>|(?i:\[pagebreak\])|%[A-Za-z0-9_.]+%|(?<!\d)%[0-9.]*[a-zA-Z]|\{\d+\}|\[\[[A-Z]+\d+\]\]'
+)
+
+
+def _is_non_translatable_noise(original: str) -> bool:
+    """True for pure punctuation/digits/markers or U+FFFD binary garbage with no translatable English words."""
+    if not original or not original.strip():
+        return False
+    if original.count('\ufffd') >= 3:
+        return True
+    visible = _NOISE_STRIP_RE.sub(' ', original).strip()
+    if not visible:
+        return True
+    return re.search(r'[A-Za-z]', visible) is None
+
+
 def build_translation_plan(esps: list, bdd_exact: dict, bdd_gcn: dict, tm: dict) -> dict:
     """Return the shared, in-memory index plan used by prepare, estimate, and translate commands."""
     indices_by_category = {category: [] for category in PLAN_CATEGORY_ORDER}
@@ -465,6 +482,11 @@ def build_translation_plan(esps: list, bdd_exact: dict, bdd_gcn: dict, tm: dict)
 
         if (grup, champ) in DIAL_TEXT_FIELDS and edid in INTERNAL_EMPTY_DIALS:
             assign(idx, 'already_translated')
+            continue
+
+        if _is_non_translatable_noise(original) and not _validate_record_translation(e, original)[0]:
+            tm_auto[idx] = original
+            assign(idx, 'tm')
             continue
 
         hit = bdd_exact.get((grup, champ, edid, normalized))

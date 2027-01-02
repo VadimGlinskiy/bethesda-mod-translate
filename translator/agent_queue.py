@@ -1758,6 +1758,7 @@ def _issue_next_task(
         from collections import Counter as _Counter
         grup_counts = _Counter(esps[i].findtext('GRUP') or '' for i in sel)
         champ_counts = _Counter(esps[i].findtext('CHAMP') or '' for i in sel)
+        edid_counts = _Counter(esps[i].findtext('EDID') or '' for i in sel)
         default_meta: dict[str, str] = {}
         if grup_counts:
             top_g, top_gc = grup_counts.most_common(1)[0]
@@ -1767,6 +1768,10 @@ def _issue_next_task(
             top_c, top_cc = champ_counts.most_common(1)[0]
             if len(champ_counts) == 1 or top_cc >= 2:
                 default_meta['champ'] = top_c
+        if (next_unit['kind'] != 'dialogue' or not pack_scenes) and edid_counts:
+            top_e, top_ec = edid_counts.most_common(1)[0]
+            if top_e and (len(edid_counts) == 1 or top_ec >= 2):
+                default_meta['edid'] = top_e
 
         for pos, idx in enumerate(sel, 1):
             sk = str(pos)
@@ -1787,7 +1792,7 @@ def _issue_next_task(
                 me['grup'] = grup
             if champ != default_meta.get('champ'):
                 me['champ'] = champ
-            if next_unit['kind'] != 'dialogue' or not pack_scenes:
+            if (next_unit['kind'] != 'dialogue' or not pack_scenes) and edid != default_meta.get('edid'):
                 me['edid'] = edid
             if comm:
                 sp_id = speakers_rev.get(comm)

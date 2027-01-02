@@ -346,7 +346,8 @@ class TestMcpTop6(unittest.TestCase):
 
         tl = _rpc(srv, out, 1, "tools/list", {})
         names = [t["name"] for t in tl["result"]["tools"]]
-        self.assertEqual(len(names), 21)
+        self.assertEqual(len(names), 22)
+        self.assertIn("bmt_project_extend_scope", names)
         for expected in (
             "bmt_project_start",
             "bmt_work_discover",

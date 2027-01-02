@@ -147,6 +147,18 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "bmt_project_extend_scope",
+        "description": "Extend the prepared category scope of the active project (backs up and re-buckets existing out/*.json safely).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["only"],
+            "properties": {
+                "only": {"type": "array", "items": {"type": "string"}},
+                "xml_path": {"type": "string"},
+            },
+        },
+    },
+    {
         "name": "bmt_estimate",
         "description": "Read-only volume estimate for a mod XML without starting a project.",
         "inputSchema": {
@@ -285,6 +297,7 @@ _TOOL_TO_METHOD: dict[str, str] = {
     "bmt_work_discover": "project.discover",
     "bmt_project_open": "project.open",
     "bmt_project_start": "project.start",
+    "bmt_project_extend_scope": "project.extend_scope",
     "bmt_project_close": "project.close",
     "bmt_progress": "progress",
     "bmt_doctor": "doctor",

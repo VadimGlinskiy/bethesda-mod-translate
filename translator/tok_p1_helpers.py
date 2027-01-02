@@ -104,7 +104,11 @@ def validate_template_match(orig: str, base_pattern: str, candidate_ru: str) -> 
 # --- TOK-16: Compact MCP submit ack ---
 def compact_submit_ack(resp: dict[str, Any]) -> dict[str, Any]:
     """Strip redundant session/empty wrapper fields while keeping all recovery identifiers."""
-    keep = ("task_id", "status", "accepted", "rejected", "missing_keys", "output_published", "op_id", "replayed", "next_action", "next_task")
+    keep = (
+        "task_id", "status", "accepted", "rejected", "rejected_details",
+        "missing_keys", "normalized", "output_published", "op_id", "replayed",
+        "next_action", "next_task",
+    )
     out: dict[str, Any] = {}
     for k in keep:
         if k in resp and resp[k] is not None:

@@ -39,6 +39,7 @@ CAPABILITIES = (
     "project.discover",
     "project.open",
     "project.start",
+    "project.extend_scope",
     "project.close",
     "progress",
     "doctor",
@@ -85,6 +86,7 @@ class WorkerServer:
         self.service = ProjectService()
         self.cache = BoundedLruCache(max_entries=256)
         self.neg_bdd_cache = NegativeLookupCache(max_entries=512)
+        self._sent_rulesets: set[str] = set()
         self.pause_event = threading.Event()
         self.cancel_event = threading.Event()
         self.started_at = time.time()
@@ -97,6 +99,7 @@ class WorkerServer:
             "project.discover": self._project_discover,
             "project.open": self._project_open,
             "project.start": self._project_start,
+            "project.extend_scope": self._project_extend_scope,
             "project.close": self._project_close,
             "progress": self._progress,
             "doctor": self._doctor,
@@ -411,6 +414,35 @@ class WorkerServer:
         self.pause_event.clear()
         return {**res, "session": sess.to_dict()}
 
+    def _project_extend_scope(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Extend the prepared category scope of the active project via prepare --extend-scope."""
+        sess = self._require_project()
+        if sess.read_only:
+            raise WorkerError("conflict", "project is opened read_only; reopen with read_only=false to extend scope")
+        try:
+            new_scope = normalize_only_scope(params.get("only"), present=True)
+        except ScopeError as exc:
+            raise WorkerError(exc.code, exc.message) from exc
+        xml_path = str(params.get("xml_path") or "").strip()
+        if not xml_path:
+            mf, _ = _read_manifest_ro(sess.work_dir)
+            xml_path = str(mf.get("mod_xml") or "").strip()
+        if not xml_path:
+            raise WorkerError("bad_request", "xml_path is required (not found in manifest.json)")
+        args = ["prepare", xml_path, "--work", str(sess.work_dir), "--only", ",".join(new_scope), "--extend-scope"]
+        res = self._invoke_cli(args)
+        if int(res.get("returncode") or 0) != 0:
+            raise WorkerError("extend_scope_failed", str(res.get("stderr") or res.get("stdout") or "prepare --extend-scope failed"))
+        sess.only_scope = None
+        self._sent_rulesets.clear()
+        prog = self._progress({})
+        return {
+            "ok": True,
+            "extended_scope": list(new_scope),
+            "prepare": res,
+            "progress": prog,
+        }
+
     def _estimate(self, params: dict[str, Any]) -> dict[str, Any]:
         raw_game = str(params.get("game") or (self.service.active.game if self.service.active else "")).strip()
         xml_path = str(params.get("xml_path") or "").strip()
@@ -616,11 +648,21 @@ class WorkerServer:
                             slot.pop("inline_omitted", None)
                         except (OSError, ValueError):
                             pass
-                # Attach deterministic ruleset_id when task_payload carries rules (TOK-07).
+                # Attach deterministic ruleset_id & compact repeated target_terms/rules (TOK-07/08).
                 tp = slot.get("task_payload")
-                if isinstance(tp, dict) and tp.get("rules") and not tp.get("ruleset_id"):
-                    game_id = getattr(getattr(self.service, "active", None), "game", "") or ""
-                    tp["ruleset_id"] = compute_ruleset_id(game_id, str(tp.get("kind") or ""), str(tp.get("rules") or ""))
+                if isinstance(tp, dict):
+                    if tp.get("target_terms"):
+                        from translator.tok_helpers import compact_task_terms
+                        tp = compact_task_terms(tp)
+                        slot["task_payload"] = tp
+                    if tp.get("rules") and not tp.get("ruleset_id"):
+                        game_id = getattr(getattr(self.service, "active", None), "game", "") or ""
+                        rid = compute_ruleset_id(game_id, str(tp.get("kind") or ""), str(tp.get("rules") or ""))
+                        tp["ruleset_id"] = rid
+                        if rid in self._sent_rulesets:
+                            tp["rules"] = f"Same rules as {rid}."
+                        else:
+                            self._sent_rulesets.add(rid)
         return res
 
     def _task_next(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -1026,10 +1068,12 @@ class WorkerServer:
             if self._fault_hook is not None:
                 self._fault_hook("before_response")
             final_outcome = {**outcome, "op_id": op_id, "replayed": False, "status": "accepted"}
-            if params.get("compact_ack") and isinstance(final_outcome.get("data"), dict):
+            use_compact = bool(params["compact_ack"]) if "compact_ack" in params else bool(want_next)
+            if use_compact and isinstance(final_outcome.get("data"), dict):
                 final_outcome["data"] = compact_submit_ack(final_outcome["data"])
             return final_outcome
-        if params.get("compact_ack") and isinstance(outcome.get("data"), dict):
+        use_compact = bool(params["compact_ack"]) if "compact_ack" in params else bool(want_next)
+        if use_compact and isinstance(outcome.get("data"), dict):
             outcome = {**outcome, "data": compact_submit_ack(outcome["data"])}
         return outcome
 
