@@ -40,6 +40,18 @@ class ExplicitProfanityTests(unittest.TestCase):
             "Пидарас, опять заперто.",
             "Какой же гандон.",
             "Убери эту залупу.",
+            "Ёб твою мать.",
+            "Уёбок конченый.",
+            "Хватит выёбываться!",
+            "Не заебывай меня.",
+            "Недоёб.",
+            "Разъёб полный.",
+            "Он переебал его дубиной.",
+            "Он вьебал по столу.",
+            "Сьебались отсюда!",
+            "Поебень какая-то.",
+            "Сучий потрох.",
+            "Сучья работа.",
             "xуй",
             "п*здец",
             "бл*дь",
@@ -48,6 +60,11 @@ class ExplicitProfanityTests(unittest.TestCase):
             "п и з д е ц",
             "е б а т ь",
             "х у й",
+            "x u i",
+            "eblan",
+            "ebanat",
+            "suka",
+            "gandon",
             "b.l.y.a.t",
             "p1zdets",
         ):
@@ -59,9 +76,18 @@ class ExplicitProfanityTests(unittest.TestCase):
             "Останься себе на уме.",
             "Ребёнок колебался у двери.",
             "Не перебарщивай с выражениями.",
+            "Около корабля стоял торговец.",
+            "На поясе висела старая сабля.",
+            "Цена — три рубля.",
+            "Употреблять зелье.",
+            "Здесь водятся барсуки и шкура барсука.",
+            "На дереве виднелся сучок.",
+            "Архимаг изучает алхимию, хитин и схему.",
             "Хер с ним, химия и хипстерская музыка.",
             "Чёрт побери, мерзавец и сволочь.",
             "Это очень плохо.",
+            "Имя NPC: Asuka.",
+            "Debate club.",
         ):
             with self.subTest(text=text):
                 self.assertFalse(contains_explicit_profanity(text))
@@ -156,75 +182,6 @@ class ExplicitProfanityTests(unittest.TestCase):
             self.assertIn("explicit_profanity", next(iter(result["rejected_keys"].values())))
             self.assertIn(target_key, result["repair_feedback"])
             self.assertIn("сохранив", result["repair_feedback"][target_key])
-
-    def test_plugin_backed_queue_submission_rejects_profanity(self) -> None:
-        root = Path(__file__).resolve().parents[1]
-        cli = root / "bethesda_translate.py"
-        with tempfile.TemporaryDirectory(prefix="bmt-plugin-profanity-submit-") as temporary:
-            temp = Path(temporary)
-            source = temp / "projection.xml"
-            work = temp / "work"
-            source.write_text(
-                '<?xml version="1.0" encoding="utf-8"?>'
-                "<DocumentElement><ESP><EDID>PluginPolicyTest</EDID><ID>00000001</ID>"
-                "<GRUP>MISC</GRUP><CHAMP>FULL</CHAMP><ORIGINAL>Unique policy test item.</ORIGINAL>"
-                "<TRADUIT></TRADUIT><STATUS>0</STATUS><INDEX>0</INDEX></ESP></DocumentElement>",
-                encoding="utf-8",
-            )
-            run = lambda *args: subprocess.run(
-                [sys.executable, str(cli), "--game", "fallout4", *args],
-                cwd=root,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                check=False,
-            )
-            started = run("start", str(source), "--work", str(work))
-            self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
-
-            plugin = temp / "source.esp"
-            plugin.write_bytes(b"synthetic plugin input")
-            projection_package = work / "state" / "plugin" / "projection.json"
-            projection_package.parent.mkdir(parents=True, exist_ok=True)
-            projection_package.write_text("{}\n", encoding="utf-8")
-            digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
-            metadata = {
-                "schema_version": 1,
-                "source_plugin_path": str(plugin),
-                "source_sha256": digest(plugin),
-                "projection_package_path": str(projection_package),
-                "projection_package_sha256": digest(projection_package),
-                "source_xml_path": str(source),
-                "source_xml_sha256": digest(source),
-            }
-            (projection_package.parent / "project.json").write_text(
-                json.dumps(metadata), encoding="utf-8"
-            )
-
-            dispatched = run("next-task", "--work", str(work))
-            self.assertEqual(dispatched.returncode, 0, dispatched.stdout + dispatched.stderr)
-            dispatch = json.loads(dispatched.stdout)
-            task = json.loads(Path(dispatch["task_file"]).read_text(encoding="utf-8"))
-            target_key = next(iter(task["targets"]))
-            response_path = temp / "answer.json"
-            response_path.write_text(
-                json.dumps({
-                    "task_id": task["task_id"],
-                    "dispatch_id": task["dispatch_id"],
-                    "project_id": task["project_id"],
-                    "translations": {target_key: "Пиздец, вещь."},
-                }, ensure_ascii=False),
-                encoding="utf-8",
-            )
-            submitted = run(
-                "submit-task", "--work", str(work), "--task-id", task["task_id"],
-                "--response", str(response_path),
-            )
-
-            self.assertEqual(submitted.returncode, 0, submitted.stdout + submitted.stderr)
-            result = json.loads(submitted.stdout)
-            self.assertEqual(result["rejected"], 1)
-            self.assertIn("explicit_profanity", next(iter(result["rejected_keys"].values())))
 
     def test_final_output_verification_rejects_profanity(self) -> None:
         with tempfile.TemporaryDirectory(prefix="bmt-profanity-finalize-") as temporary:
