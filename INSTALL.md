@@ -1,8 +1,8 @@
 # Установка bethesda-mod-translate (Portable для Windows)
 
-Один сервер обслуживает Skyrim, Fallout 4, Fallout: New Vegas, Fallout 3, Oblivion и Morrowind. Скачайте `BethesdaModTranslate-*.zip` из [Releases](https://github.com/VadimGlinskiy/bethesda-mod-translate/releases), распакуйте в постоянную папку (например, `D:\Tools\BethesdaModTranslate`) и отправьте агенту:
+Один сервер обслуживает Skyrim, Fallout 4, Fallout: New Vegas, Fallout 3, Oblivion и Morrowind. Отправьте агенту один запрос — он сам скачает portable-релиз и настроит клиент:
 
-> Установи навык `bethesda-mod-translate` из portable-сборки в `D:\Tools\BethesdaModTranslate` для текущего клиента через штатный установщик `.\bethesda-translate.exe setup --agent <id> --json` и проверь `.\bethesda-translate.exe doctor --agent <id> --json`. Не выдумывай `--allowed-root` сам и не проси меня править конфиг вручную, пока не попробуешь `setup`. Сохрани остальные серверы, настройки и проекты. Перевод пока не начинай. Если `setup` заблокирован, покажи точную ошибку и вывод `--dry-run --json`. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
+> Установи навык `bethesda-mod-translate` для текущего клиента из последнего portable-релиза https://github.com/VadimGlinskiy/bethesda-mod-translate/releases/latest: скачай `BethesdaModTranslate-*.zip` (и сверь `SHA256SUMS.txt`), распакуй в постоянную папку (например, `D:\Tools\BethesdaModTranslate`, если ещё не скачан), затем запусти штатный установщик `.\bethesda-translate.exe setup --agent <id> --json` и проверь `.\bethesda-translate.exe doctor --agent <id> --json`. Не клонируй репозиторий, не ставь Python, не выдумывай `--allowed-root` сам и не проси меня править конфиг вручную, пока не попробуешь `setup`. Сохрани остальные серверы, настройки и проекты. Перевод пока не начинай. Если `setup` заблокирован, покажи точную ошибку и вывод `--dry-run --json`. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
 
 Если папка с экспортами XML уже есть, можно сразу добавить в запрос «разреши доступ к папке `D:\Mods`» — или указать её позже при первом переводе.
 

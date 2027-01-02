@@ -35,12 +35,9 @@ flowchart LR
 
 ## Установка (Portable для Windows, Python не нужен)
 
-Единственный пользовательский способ установки — готовая **portable-сборка** `BethesdaModTranslate-*.zip` из [Releases](https://github.com/VadimGlinskiy/bethesda-mod-translate/releases) (Python и Git не требуются).
+Единственный пользовательский способ установки — готовая **portable-сборка** `BethesdaModTranslate-*.zip` из [Releases](https://github.com/VadimGlinskiy/bethesda-mod-translate/releases) (Python и Git не требуются). Вручную скачивать ничего не нужно — просто отправьте агенту один запрос:
 
-1. Скачайте последний `BethesdaModTranslate-*.zip` со страницы [Releases](https://github.com/VadimGlinskiy/bethesda-mod-translate/releases) и распакуйте целиком в постоянную папку (например, `D:\Tools\BethesdaModTranslate`).
-2. Отправьте агенту один запрос (указав вашу папку с распакованным `bethesda-translate.exe`):
-
-> Установи навык `bethesda-mod-translate` из portable-сборки в `D:\Tools\BethesdaModTranslate` для текущего клиента через штатный установщик `.\bethesda-translate.exe setup --agent <id> --json` и проверь `.\bethesda-translate.exe doctor --agent <id> --json`. Не выдумывай `--allowed-root` сам и не проси меня править конфиг вручную, пока не попробуешь `setup`. Сохрани остальные серверы, настройки и проекты. Перевод пока не начинай. Если `setup` заблокирован, покажи точную ошибку и вывод `--dry-run --json`. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
+> Установи навык `bethesda-mod-translate` для текущего клиента из последнего portable-релиза https://github.com/VadimGlinskiy/bethesda-mod-translate/releases/latest: скачай `BethesdaModTranslate-*.zip` (и сверь `SHA256SUMS.txt`), распакуй в постоянную папку (например, `D:\Tools\BethesdaModTranslate`, если ещё не скачан), затем запусти штатный установщик `.\bethesda-translate.exe setup --agent <id> --json` и проверь `.\bethesda-translate.exe doctor --agent <id> --json`. Не клонируй репозиторий, не ставь Python, не выдумывай `--allowed-root` сам и не проси меня править конфиг вручную, пока не попробуешь `setup`. Сохрани остальные серверы, настройки и проекты. Перевод пока не начинай. Если `setup` заблокирован, покажи точную ошибку и вывод `--dry-run --json`. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info` в чате.
 
 Если папка с экспортами XML уже есть, можно сразу добавить в запрос «разреши доступ к папке `D:\Mods`» — или указать её позже при первом переводе.
 
@@ -104,10 +101,9 @@ flowchart LR
 
 ## Обновление
 
-1. Скачайте новый `BethesdaModTranslate-*.zip` из [Releases](https://github.com/VadimGlinskiy/bethesda-mod-translate/releases) и распакуйте в новую папку (прежнюю сохраните до проверки).
-2. Отправьте агенту запрос (указав путь к новой папке):
+Отправьте агенту один запрос — он сам скачает свежий релиз и обновит навык:
 
-> Обнови навык `bethesda-mod-translate` для текущего клиента из новой portable-сборки `D:\Tools\BethesdaModTranslate`: запусти `.\bethesda-translate.exe setup --upgrade --agent <id> --json` с сохранением моих `--allowed-root` и `.\bethesda-translate.exe doctor --agent <id> --json`. Папку `work/` и существующие проекты не трогай. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info`.
+> Обнови навык `bethesda-mod-translate` для текущего клиента из последнего portable-релиза https://github.com/VadimGlinskiy/bethesda-mod-translate/releases/latest: скачай новый `BethesdaModTranslate-*.zip` (сверь `SHA256SUMS.txt`), распакуй в новую папку (прежнюю сохрани до проверки), запусти `.\bethesda-translate.exe setup --upgrade --agent <id> --json` с сохранением моих `--allowed-root` и проверь `.\bethesda-translate.exe doctor --agent <id> --json`. Папку `work/` и существующие проекты не трогай. Если нужно переподключение, объясни, что сделать. После подключения вызови `bmt_engine_info`.
 
 <details>
 <summary>Что нужно знать при обновлении</summary>
