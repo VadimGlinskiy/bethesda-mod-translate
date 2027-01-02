@@ -14,7 +14,7 @@ from typing import Any, TextIO
 from translator.worker import WorkerServer
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "bethesda-mod-translate", "version": "1.0.2"}
+SERVER_INFO = {"name": "bethesda-mod-translate", "version": "1.0.3"}
 
 # Minimal, unambiguous toolset shared across all 6 games (game selected explicitly via parameter).
 TOOLS: list[dict[str, Any]] = [
