@@ -5,17 +5,22 @@ directory. No test reads or writes the user's real client configs.
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
 import sqlite3
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from translator.game_profiles import load_profiles_json
-from translator.setup.config_editor import _atomic_write_text
+from translator.setup.bdd_check import check_bdd_status
+from translator.setup.config_editor import _atomic_write_text, update_jsonc_mcp
 from translator.setup.engine import run_setup
 from translator.setup.lifecycle import run_remove, run_repair
 
@@ -220,6 +225,64 @@ class Set20InstallMatrixTests(unittest.TestCase):
             self.assertTrue(res["ok"], res)
             self.assertFalse((home / ".config" / "opencode" / "opencode.json").exists())
             self.assertFalse((home / ".config" / "opencode" / "skills" / SERVER).exists())
+
+    def test_10_exclusive_file_lock_returns_write_failed_and_cleans_tmp(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "opencode.json"
+            original = json.dumps({"mcp": {"other": {"type": "local", "command": ["other"]}}}, indent=2) + "\n"
+            cfg.write_text(original, encoding="utf-8")
+            with mock.patch("translator.setup.config_editor.os.replace", side_effect=PermissionError("locked")):
+                res = update_jsonc_mcp(
+                    cfg,
+                    server_name="bethesda_mod_translate",
+                    command_argv=["python", "bethesda_translate.py", "mcp", "--stdio"],
+                    schema_mode="opencode_v1",
+                )
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["error"]["code"], "write_failed")
+            self.assertEqual(cfg.read_text(encoding="utf-8"), original)
+            self.assertEqual(list(root.glob("*.tmp")), [])
+
+    def test_11_first_index_bdd_from_gzip_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            arch = root / "BDD_Test.xml.gz"
+            db = root / "bdd.sqlite"
+            xml = (
+                '<?xml version="1.0" encoding="utf-8"?>'
+                "<DocumentElement>"
+                "<BDD><GRUP>MISC</GRUP><CHAMP>FULL</CHAMP><EDID>IronKey</EDID>"
+                "<ORIGINAL>Iron Key</ORIGINAL><TRADUIT>Железный ключ</TRADUIT><INDEX>0</INDEX></BDD>"
+                "</DocumentElement>"
+            ).encode("utf-8")
+            with gzip.open(arch, "wb") as fh:
+                fh.write(xml)
+            self.assertEqual(
+                check_bdd_status("oblivion", {"bdd_path": str(db), "bdd_archive": str(arch)})["status"],
+                "archive_available",
+            )
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "bethesda_translate.py"),
+                    "--game", "oblivion",
+                    "index-bdd",
+                    "--bdd", str(arch),
+                    "--db", str(db),
+                ],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            st = check_bdd_status("oblivion", {"bdd_path": str(db), "bdd_archive": str(arch)}, probe_query="Iron Key")
+            self.assertEqual(st["status"], "ready")
+            self.assertEqual(st["row_count"], 1)
+            self.assertEqual(st["probe_status"], "matched")
 
 
 if __name__ == "__main__":

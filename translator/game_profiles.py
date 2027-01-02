@@ -15,23 +15,23 @@ _PROFILE_LOCK = threading.RLock()
 ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 PROFILES_PATH = ROOT / "games" / "profiles.json"
 
-SKIP_FIELDS_BY_GAME: dict[str, set[tuple[str, str]]] = {
-    "skyrim": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
-    "fallout4": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
-    "fallout3": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
-    "vegas": {("INFO", "SCTX"), ("PERK", "SCTX"), ("QUST", "SCTX"), ("REFR", "SCTX"), ("SCPT", "SCTX"), ("TERM", "SCTX")},
-    "oblivion": {("INFO", "SCTX"), ("QUST", "SCTX"), ("SCPT", "SCTX")},
-    "morrowind": {("INFO", "SCTX"), ("SCPT", "SCTX"), ("INFO", "BNAM"), ("INFO", "SCVR")},
-}
+def _load_profile_tables() -> tuple[dict[str, set[tuple[str, str]]], dict[str, frozenset[str]]]:
+    cfg = json.loads(PROFILES_PATH.read_text(encoding="utf-8"))
+    skip_map: dict[str, set[tuple[str, str]]] = {}
+    glyph_map: dict[str, frozenset[str]] = {}
+    for gid, meta in (cfg.get("games") or {}).items():
+        if not isinstance(meta, dict):
+            continue
+        skip_map[gid] = {
+            (str(pair[0]), str(pair[1]))
+            for pair in (meta.get("skip_fields") or ())
+            if isinstance(pair, (list, tuple)) and len(pair) == 2
+        }
+        glyph_map[gid] = frozenset(str(meta.get("forbidden_glyph_chars") or ""))
+    return skip_map, glyph_map
 
-FORBIDDEN_GLYPHS_BY_GAME: dict[str, frozenset[str]] = {
-    "skyrim": frozenset("ёЁ—–…"),
-    "fallout4": frozenset(),
-    "fallout3": frozenset("«»"),
-    "vegas": frozenset(),
-    "oblivion": frozenset("ёЁ«»—–…"),
-    "morrowind": frozenset("—–…"),
-}
+
+SKIP_FIELDS_BY_GAME, FORBIDDEN_GLYPHS_BY_GAME = _load_profile_tables()
 
 
 @dataclass(frozen=True)
@@ -110,13 +110,25 @@ def build_game_profile(
     meta = cfg["games"][gid]
     enc = str(meta.get("encoding") or "utf-8").lower()
     bdd = bdd_override or os.environ.get("BDD_SOURCE", "") or str(meta.get("bdd_path") or "")
+    if "forbidden_glyph_chars" in meta:
+        glyphs = frozenset(str(meta.get("forbidden_glyph_chars") or ""))
+    else:
+        glyphs = FORBIDDEN_GLYPHS_BY_GAME.get(gid, frozenset())
+    if "skip_fields" in meta:
+        skip_fields = frozenset(
+            (str(pair[0]), str(pair[1]))
+            for pair in (meta.get("skip_fields") or ())
+            if isinstance(pair, (list, tuple)) and len(pair) == 2
+        )
+    else:
+        skip_fields = frozenset(SKIP_FIELDS_BY_GAME.get(gid, set()))
     return GameProfile(
         game_id=gid,
         label=str(meta.get("label") or gid),
         encoding=enc,
         cp1251=(enc == "cp1251"),
-        forbidden_glyphs=FORBIDDEN_GLYPHS_BY_GAME.get(gid, frozenset()),
-        skip_fields=frozenset(SKIP_FIELDS_BY_GAME.get(gid, set())),
+        forbidden_glyphs=glyphs,
+        skip_fields=skip_fields,
         bdd_path=bdd,
         qa_profile=str(meta.get("qa_profile") or gid),
         aliases=tuple(str(a) for a in (meta.get("aliases") or ())),

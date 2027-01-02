@@ -11,6 +11,8 @@
       "bdd_archive": "data/skyrim/BDD_SkyrimSE_EN-RU.xml.gz",
       "encoding": "utf-8",
       "forbidden_glyphs": "ё, Ё, —, –, …",
+      "forbidden_glyph_chars": "ёЁ—–…",
+      "skip_fields": [["INFO", "SCTX"], ["PERK", "SCTX"], ["QUST", "SCTX"], ["REFR", "SCTX"], ["SCPT", "SCTX"], ["TERM", "SCTX"]],
       "allowed_typography": "«»",
       "qa_profile": "skyrim",
       "reference": "references/skyrim.md"
@@ -22,6 +24,8 @@
       "bdd_archive": "data/fallout4/BDD_Fallout4_EN-RU.xml.gz",
       "encoding": "utf-8",
       "forbidden_glyphs": "none",
+      "forbidden_glyph_chars": "",
+      "skip_fields": [["INFO", "SCTX"], ["PERK", "SCTX"], ["QUST", "SCTX"], ["REFR", "SCTX"], ["SCPT", "SCTX"], ["TERM", "SCTX"]],
       "allowed_typography": "ё, Ё, «», —, –, …",
       "qa_profile": "fallout4",
       "reference": "references/fallout4.md"
@@ -33,6 +37,8 @@
       "bdd_archive": "data/fallout3/BDD_Fallout3_EN-RU.xml.gz",
       "encoding": "cp1251",
       "forbidden_glyphs": "«»",
+      "forbidden_glyph_chars": "«»",
+      "skip_fields": [["INFO", "SCTX"], ["PERK", "SCTX"], ["QUST", "SCTX"], ["REFR", "SCTX"], ["SCPT", "SCTX"], ["TERM", "SCTX"]],
       "allowed_typography": "ё, Ё, —, –, …",
       "qa_profile": "fallout3",
       "reference": "references/fallout3.md"
@@ -44,6 +50,8 @@
       "bdd_archive": "data/vegas/BDD_FalloutNV_Eng-Rus.xml.gz",
       "encoding": "cp1251",
       "forbidden_glyphs": "none",
+      "forbidden_glyph_chars": "",
+      "skip_fields": [["INFO", "SCTX"], ["PERK", "SCTX"], ["QUST", "SCTX"], ["REFR", "SCTX"], ["SCPT", "SCTX"], ["TERM", "SCTX"]],
       "allowed_typography": "ё, Ё, «», —, –, … (cp1251-safe)",
       "qa_profile": "vegas",
       "reference": "references/vegas.md"
@@ -55,6 +63,8 @@
       "bdd_archive": "data/oblivion/BDD_Oblivion_Eng-Rus.xml.gz",
       "encoding": "cp1251",
       "forbidden_glyphs": "ё, Ё, «», —, –, …",
+      "forbidden_glyph_chars": "ёЁ«»—–…",
+      "skip_fields": [["INFO", "SCTX"], ["QUST", "SCTX"], ["SCPT", "SCTX"]],
       "allowed_typography": "ASCII quotes/hyphen",
       "qa_profile": "oblivion",
       "reference": "references/oblivion.md"
@@ -66,6 +76,8 @@
       "bdd_archive": "data/morrowind/BDD_Morrowind_EN-RU.xml.gz",
       "encoding": "cp1251",
       "forbidden_glyphs": "—, –, …",
+      "forbidden_glyph_chars": "—–…",
+      "skip_fields": [["INFO", "BNAM"], ["INFO", "SCTX"], ["INFO", "SCVR"], ["SCPT", "SCTX"]],
       "allowed_typography": "ё, Ё, «»",
       "qa_profile": "morrowind",
       "reference": "references/morrowind.md"

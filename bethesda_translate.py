@@ -42,25 +42,6 @@ def resolve_game(raw: str, config: dict[str, Any]) -> tuple[str, dict[str, Any]]
     raise SystemExit(f"Unknown --game '{raw}'. Valid games: {valid}")
 
 
-def _configure_env(gid: str, meta: dict[str, Any], bdd_override: str = "") -> None:
-    os.environ["BMT_GAME_ID"] = gid
-    os.environ["BMT_GAME_LABEL"] = meta["label"]
-    os.environ["BMT_CP1251"] = "1" if meta["encoding"].lower() == "cp1251" else "0"
-    os.environ["BMT_SKIP_FIELDS"] = json.dumps(SKIP_FIELDS_BY_GAME.get(gid, []))
-    db_path = bdd_override or os.environ.get("BDD_SOURCE", "") or meta["bdd_path"]
-    os.environ["BMT_DB_PATH"] = db_path
-
-
-def _apply_forbidden_glyphs(gid: str) -> None:
-    chars = set(_GLYPH_MAP.get(gid, ""))
-    try:
-        from translator import text_utils
-        if hasattr(text_utils, "FORBIDDEN_GLYPHS"):
-            text_utils.FORBIDDEN_GLYPHS = chars
-    except Exception:
-        pass
-
-
 def _force_utf8_stdio() -> None:
     for stream in (sys.stdout, sys.stderr, sys.stdin):
         reconf = getattr(stream, "reconfigure", None)
@@ -319,16 +300,18 @@ def main(argv: list[str] | None = None) -> int:
 
     gid, meta = resolve_game(raw_game, config)
 
-    # Extract optional top-level --bdd override before forwarding
+    # Extract optional top-level --bdd override before forwarding.
+    # For `index-bdd`, preserve --bdd so eet_tool_impl receives the archive path.
     bdd_override = ""
     cleaned: list[str] = []
     i = 0
     while i < len(rest):
-        if rest[i] == "--bdd" and i + 1 < len(rest):
+        is_index_bdd = bool(cleaned and cleaned[0] == "index-bdd")
+        if not is_index_bdd and rest[i] == "--bdd" and i + 1 < len(rest):
             bdd_override = rest[i + 1]
             i += 2
             continue
-        if rest[i].startswith("--bdd="):
+        if not is_index_bdd and rest[i].startswith("--bdd="):
             bdd_override = rest[i].split("=", 1)[1]
             i += 1
             continue
