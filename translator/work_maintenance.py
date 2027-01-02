@@ -7,6 +7,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from translator.profanity import contains_explicit_profanity
+
 
 def _sha256_file(path: Path) -> str:
     h = hashlib.sha256()
@@ -207,9 +209,18 @@ def verify_output(
 
     leftover_latin_count = 0
     leftover_latin_samples: list[dict[str, Any]] = []
+    explicit_profanity_count = 0
+    explicit_profanity_samples: list[dict[str, Any]] = []
     for idx, (se, oe) in enumerate(zip(src_esps, out_esps)):
         orig_txt = se.findtext('ORIGINAL') or ''
         trad_txt = oe.findtext('TRADUIT') or ''
+        if trad_txt and contains_explicit_profanity(trad_txt):
+            explicit_profanity_count += 1
+            if len(explicit_profanity_samples) < 20:
+                explicit_profanity_samples.append({
+                    'idx': idx,
+                    'edid': oe.findtext('EDID') or '',
+                })
         leftover = _find_leftover_latin(orig_txt, trad_txt)
         if leftover:
             leftover_latin_count += 1
@@ -219,6 +230,9 @@ def verify_output(
                     'edid': oe.findtext('EDID') or '',
                     'words': leftover[:8],
                 })
+
+    if explicit_profanity_count:
+        errors.append(f'{explicit_profanity_count} translation(s) contain explicit profanity')
 
     return {
         'ok': len(errors) == 0,
@@ -235,6 +249,8 @@ def verify_output(
         'whitespace_edges': whitespace_edges,
         'leftover_latin_count': leftover_latin_count,
         'leftover_latin_samples': leftover_latin_samples,
+        'explicit_profanity_count': explicit_profanity_count,
+        'explicit_profanity_samples': explicit_profanity_samples,
         'errors': errors,
     }
 

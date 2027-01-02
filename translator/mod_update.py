@@ -5,6 +5,7 @@ Never modifies the old project directory and does not depend on QA installation.
 from __future__ import annotations
 
 from translator.eet_xml import parse_file as _parse_eet_xml
+from translator.profanity import contains_explicit_profanity
 
 import hashlib
 import json
@@ -112,6 +113,9 @@ def default_record_validator(
     errors: list[str] = []
     if not isinstance(candidate, str) or not candidate.strip():
         return ['empty_translation']
+
+    if contains_explicit_profanity(candidate):
+        errors.append('explicit_profanity')
 
     if _MARKER_RE.search(candidate):
         errors.append('residual_marker')

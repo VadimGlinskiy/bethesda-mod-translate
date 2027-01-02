@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from translator.eet_xml import parse_file as _parse_eet_xml
+from translator.profanity import contains_explicit_profanity
 
 import hashlib
 import json
@@ -49,6 +50,7 @@ def build_base_rules(tool) -> str:
         f'EN->RU ({game_label}, {enc}). Переведи только targets; context только для чтения. '
         f'Сохрани смысл, числа, отрицания и все маркеры ([[T0]], [[P1]]) в том же порядке. '
         f'{glyph_clause}'
+        'Не используй русскую обсценную лексику. Если оригинал грубый, передай силу разговорно, без мата. '
         'Ответ: JSON {"task_id":"<id>","dispatch_id":"<dispatch_id>","project_id":"<project_id>","translations":{"1":"..."}}.'
     )
 
@@ -568,6 +570,11 @@ def _select_relevant_terms(
                 # folder must still produce the same result from source files.
                 pass
 
+        # Keep source evidence untouched, but never offer an obscene translation as a hint.
+        candidates = [
+            candidate for candidate in candidates
+            if not contains_explicit_profanity(str(candidate.get('ru') or ''))
+        ]
         candidates_by_first_token: dict[str, list[dict[str, Any]]] = {}
         translations_by_normalized: dict[str, set[str]] = {}
         for order, candidate in enumerate(candidates):
@@ -1830,7 +1837,8 @@ def _issue_next_task(
                         hints = get_live_hints(_lconn, [gt['text'] for gt in gts], ck)
                         for gt in gts:
                             tk = norm_term_key(gt['text'])
-                            if tk in hints:
+                            translation_hint = str(hints[tk].get('translation') or '') if tk in hints else ''
+                            if translation_hint and not contains_explicit_profanity(translation_hint):
                                 sk = gt['key']
                                 h_info = hints[tk]
                                 bucket = target_terms.setdefault(sk, {})
@@ -3130,6 +3138,17 @@ def cmd_submit_task(tool, args) -> None:
         result['warnings'] = _summarize_warnings(all_warnings)
     if rejected_details:
         result['rejected_keys'] = rejected_details
+        profanity_rejected = [
+            key for key, errors in rejected_details.items() if 'explicit_profanity' in errors
+        ]
+        if profanity_rejected:
+            result['repair_feedback'] = {
+                key: (
+                    'Переформулируйте реплику без обсценной лексики, сохранив её '
+                    'эмоциональную силу.'
+                )
+                for key in profanity_rejected
+            }
     # G04.24: lightweight append-only workflow metric (no full translation texts)
     from translator.workflow_metrics import append_workflow_metric
     append_workflow_metric(work_dir, 'submit_task', {

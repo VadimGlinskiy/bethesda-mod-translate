@@ -6,6 +6,7 @@ import re
 from collections import Counter
 
 from translator.eet_xml import REF_TOKEN_PATTERN
+from translator.profanity import contains_explicit_profanity
 from translator.text_utils import TAG_TOKEN, _ANY_DROPCAP_PAT, _parse_comm, has_forbidden
 
 _SECOND_SUBJECT = re.compile(r'\bты\b', re.I)
@@ -151,6 +152,8 @@ def validate_record_translation(
         errors.append('eet_reference_mismatch')
     if not text.strip():
         errors.append('empty_translation')
+    elif contains_explicit_profanity(text):
+        errors.append('explicit_profanity')
     if has_forbidden(text, forbidden_glyphs):
         errors.append('forbidden_glyph')
     if check_cp1251:
