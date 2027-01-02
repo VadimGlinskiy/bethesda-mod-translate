@@ -83,7 +83,7 @@ CLI (`bethesda_translate.py`) используй для служебных ко�
 
 ## Проверка после сборки
 
-После `finalize` или `bmt_finalize` обязательно проверь результат навыком `mod-translation-qa`. **Сначала проверь `shared_paths` из `bmt_engine_info` (или `~/.config/bethesda-skills/paths.json`)** и убедись, что `modqa_repo` / `modqa_desktop_exe` существуют — не клонируй дубликат репозитория. Возьми профиль QA и путь к BDD из карточки игры. Создай отдельный каталог `<modqa_repo>\work\<mod>\` и используй своё имя отчёта для каждого проекта. Сохрани отчёт вне папки перевода `work/`.
+После `finalize` или `bmt_finalize` обязательно проверь результат навыком `mod-translation-qa`. **Сначала проверь `shared_paths` из `bmt_engine_info` (или `~/.config/bethesda-skills/paths.json`)** и убедись, что `modqa_repo` существует — не клонируй дубликат репозитория (`modqa_desktop_exe` опционален и нужен только при запросе GUI). Возьми профиль QA и путь к BDD из карточки игры. Создай отдельный каталог `<modqa_repo>\work\<mod>\` и используй своё имя отчёта для каждого проекта. Сохрани отчёт вне папки перевода `work/`.
 
 ```powershell
 modqa check "<out.xml>" --profile <qa_profile> --bdd "<bdd.sqlite>" --report json --output "<qa_workspace>\qa.json" --quiet
@@ -91,7 +91,7 @@ modqa check "<out.xml>" --profile <qa_profile> --bdd "<bdd.sqlite>" --report jso
 
 Если ModQA или часть анализаторов недоступны, сообщи, что осталось непроверенным. В итогах укажи путь к XML, область перевода и результат проверки.
 
-Для вычитки в ModQA Desktop открой XML в `ModQA.exe` из соседнего репозитория `mod-translation-qa` (путь указан в поле `qa_desktop_exe` вывода `--list-games`).
+`ModQA Desktop` (`ModQA.exe` из поля `qa_desktop_exe` вывода `--list-games`) используй как опциональное приложение только по явному запросу пользователя. По умолчанию агент сам разбирает отчёт и сообщает, что исправлено и что требует решения.
 
 ## Что можно менять
 
