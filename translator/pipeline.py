@@ -1290,6 +1290,8 @@ def cmd_export_review(tool, args) -> None:
             'proposed_translation': '',
             'reason': row.get('reason', ''),
             'decision': '',
+            **({'output_rel': row['output_rel']} if row.get('output_rel') else {}),
+            **({'origin': row['origin']} if row.get('origin') else {}),
         }, ensure_ascii=False))
     out_path.write_text('\n'.join(lines) + ('\n' if lines else ''), encoding='utf-8')
     print(f'Exported {len(lines)} review item(s) -> {out_path}')
@@ -1343,7 +1345,12 @@ def cmd_import_review(tool, args) -> None:
                 3,
                 f'VALIDATION ERROR: cannot accept review decision for idx {idx}; structural errors remain: {", ".join(rec_errs)}',
             )
-        output_rel, chunk = idx_to_output.get(idx, ('out/manual.json', 'manual'))
+        row_rel = str(row.get('output_rel') or '').replace('\\', '/')
+        if row_rel and row_rel in registry.get('outputs', {}):
+            output_rel = row_rel
+            chunk = registry['outputs'][row_rel].get('chunk') or Path(row_rel).stem
+        else:
+            output_rel, chunk = idx_to_output.get(idx, ('out/manual.json', 'manual'))
         accepted[idx] = {
             'chunk': chunk,
             'output_rel': output_rel,
@@ -1368,7 +1375,7 @@ def cmd_import_review(tool, args) -> None:
             allow_validated_override=True,
         )
         for output_rel in touched_outputs:
-            expected_indices = list(registry['outputs'][output_rel]['expected_indices'])
+            expected_indices = list(registry.get('outputs', {}).get(output_rel, {}).get('expected_indices') or [])
             validated = state.get_validated_records(output_rel)
             if expected_indices and all(i in validated for i in expected_indices):
                 _publish_chunk_output(
@@ -1378,10 +1385,29 @@ def cmd_import_review(tool, args) -> None:
                     {str(i): validated[i] for i in expected_indices},
                     entity_output_rels,
                 )
+            else:
+                # Auto-generated outputs (e.g. out/_bdd_auto.json) may not have
+                # every row stored in state.records. Back up and patch only the
+                # newly accepted keys atomically, leaving all other rows intact.
+                from translator.policy_repair import backup_output_file
+                out_file = work_dir / output_rel
+                if out_file.is_file():
+                    backup_output_file(work_dir, output_rel)
+                    try:
+                        existing_payload = json.loads(out_file.read_text(encoding='utf-8'))
+                    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+                        existing_payload = {}
+                    if not isinstance(existing_payload, dict):
+                        existing_payload = {}
+                    for idx, rec in accepted.items():
+                        if rec['output_rel'] == output_rel:
+                            existing_payload[str(idx)] = rec['translation']
+                    tool._write_json_atomic(out_file, existing_payload)
 
         # Mark matching rows in reports/review.jsonl as resolved with author & history
         review_path = work_dir / 'reports' / 'review.jsonl'
         if review_path.is_file():
+            from translator.policy_repair import _write_text_atomic
             updated_lines = []
             for line in review_path.read_text(encoding='utf-8').splitlines():
                 if not line.strip():
@@ -1393,6 +1419,6 @@ def cmd_import_review(tool, args) -> None:
                     row['decision'] = 'resolved'
                     row['author'] = author
                 updated_lines.append(json.dumps(row, ensure_ascii=False))
-            review_path.write_text('\n'.join(updated_lines) + '\n', encoding='utf-8')
+            _write_text_atomic(review_path, '\n'.join(updated_lines) + '\n')
 
     print(f'Imported and validated {len(accepted)} review decision(s) by {author}.')

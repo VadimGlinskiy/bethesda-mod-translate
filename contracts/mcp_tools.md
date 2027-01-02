@@ -17,7 +17,7 @@ One shared MCP toolset serves all six Bethesda games. Project tools receive the 
 11. `bmt_update` — create or resume a new XML work revision, carrying validated unchanged translations and glossary decisions from the previous work directory. Returns the new `target_work` and update report (`game`, `xml_path`, `previous_work`, optional `new_work_dir`, optional `only`).
 12. `bmt_glossary_lookup` — bounded pointwise or batched (<= 20) lookup in glossary and/or official game BDD (`query`/`queries`, `source`: `glossary|bdd|all`, `mode`: `auto|exact|examples|full`, `limit<=50`).
 13. `bmt_glossary_review` — inspect or approve/resolve glossary term or component decisions (`kind`, `action`, `issue_id`/`component_id`, `translation`, `forms`, `author`, `reason`).
-14. `bmt_review_items` — export pending review items (with inline `items`) or import inline/file review decisions (`action`: `export|import`, `file_path`, `items`).
+14. `bmt_review_items` — export pending review items (with inline `items`), import inline/file review decisions (`proposed_translation`), or run `audit_policy` to scan accepted `out/*.json` rows and optionally enqueue violations into `reports/review.jsonl` (`action`: `export|import|audit_policy`, `file_path`, `items`, `rule`, `enqueue`, `limit`).
 15. `bmt_verify_output` — verify `out/*.json` chunks and optional final output XML for the active project (`xml_path`, `output_path`).
 16. `bmt_task_next` — issues next translation task (`pack_scenes`, `inline`, `worker`).
 17. `bmt_task_submit` — submits inline `response` dict **or** `response_path`, supports `worker`, `op_id` (idempotent replay), and `next=true` (combined submit + next).

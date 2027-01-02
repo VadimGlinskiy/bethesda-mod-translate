@@ -494,7 +494,29 @@ class WorkerServer:
             if not fp:
                 raise WorkerError("bad_request", "file_path or items list is required for action='import'")
             return self._invoke_cli(["import-review", "--work", str(sess.work_dir), "--input", fp])
-        raise WorkerError("bad_request", f"invalid action '{action}'; expected export or import")
+        if action == "audit_policy":
+            enqueue = bool(params.get("enqueue", False))
+            if enqueue and sess.read_only:
+                raise WorkerError("conflict", "project is opened read_only")
+            args = ["audit-policy", "--work", str(sess.work_dir), "--json"]
+            rule = str(params.get("rule") or "").strip()
+            if rule:
+                args.extend(["--rule", rule])
+            if enqueue:
+                args.append("--enqueue")
+            raw_limit = params.get("limit")
+            if raw_limit is not None:
+                try:
+                    limit = max(1, min(500, int(raw_limit)))
+                except (TypeError, ValueError):
+                    raise WorkerError("bad_request", "limit must be an integer")
+                args.extend(["--limit", str(limit)])
+            res = self._invoke_cli(args)
+            data = res.get("data")
+            if isinstance(data, dict):
+                return data
+            return res
+        raise WorkerError("bad_request", f"invalid action '{action}'; expected export, import, or audit_policy")
 
     def _glossary_review(self, params: dict[str, Any]) -> dict[str, Any]:
         sess = self._require_project()

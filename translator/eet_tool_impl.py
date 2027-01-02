@@ -3977,6 +3977,20 @@ def cmd_import_review(args):
     pipeline.cmd_import_review(sys.modules[__name__], args)
 
 
+def cmd_audit_policy(args):
+    from translator.policy_repair import scan_accepted_policy_violations
+    result = scan_accepted_policy_violations(
+        sys.modules[__name__],
+        Path(args.work),
+        rule=getattr(args, 'rule', None),
+        enqueue=bool(getattr(args, 'enqueue', False)),
+        limit=int(getattr(args, 'limit', 50) or 50),
+    )
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if result['total_violations'] > 0 and not getattr(args, 'enqueue', False) and not getattr(args, 'json', False):
+        sys.exit(3)
+
+
 def cmd_blind_sample(args):
     from translator import blind_qa
     res = blind_qa.build_blind_qa_sample(
@@ -5349,6 +5363,13 @@ def main():
     import_rev.add_argument('--input', required=True)
     import_rev.add_argument('--author', default='editor')
 
+    audit_pol = sub.add_parser('audit-policy', help='scan accepted out/*.json entries for validation violations and optionally enqueue them into reports/review.jsonl')
+    audit_pol.add_argument('--work', required=True)
+    audit_pol.add_argument('--rule', default=None, help='optional rule code filter, e.g. explicit_profanity')
+    audit_pol.add_argument('--enqueue', action='store_true', help='append newly flagged items to reports/review.jsonl')
+    audit_pol.add_argument('--limit', type=int, default=50)
+    audit_pol.add_argument('--json', action='store_true')
+
     bsample = sub.add_parser('blind-sample', help='generate a blind A-vs-B QA sample with fixed seed')
     bsample.add_argument('--xml-a', required=True)
     bsample.add_argument('--xml-b', required=True)
@@ -5512,6 +5533,7 @@ def main():
         'submit-task': cmd_submit_task,
         'export-review': cmd_export_review,
         'import-review': cmd_import_review,
+        'audit-policy': cmd_audit_policy,
         'blind-sample': cmd_blind_sample,
         'blind-score': cmd_blind_score,
         'update-preview': cmd_update_preview,

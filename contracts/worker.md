@@ -38,7 +38,7 @@ On error (worker stays alive for subsequent requests):
 - `progress` — read-only status of the active project.
 - `doctor` — read-only environment/BDD/manifest health check.
 - `glossary.lookup` — query the open project or BDD. Pass `mode="auto"` for routine searches. See [lookup modes](mcp_tools.md#lookup-and-task-compatibility).
-- `glossary.review` / `review.items` — review glossary decisions and project issues.
+- `glossary.review` / `review.items` — review glossary decisions, export/import project issues, and run `action="audit_policy"` (`rule`, `enqueue`, `limit`) to flag/enqueue violations in already-accepted `out/*.json` rows without reopening DONE chunks.
 - `repair.stale_temp` — preview interrupted temporary files by default. Removal requires an explicit `dry_run=false` on a writable project.
 - `task.next` — delegates to in-process queue/CLI (`pack_scenes`, `inline`, `worker`).
 - `task.submit` — delegates to in-process submission (`task_id`, `response_path` / `response`, `op_id`, `next`). Worker clients can request `compact_ack=true` for a shorter acknowledgement.
