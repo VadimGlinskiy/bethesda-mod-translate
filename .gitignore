@@ -7,5 +7,6 @@ data/*/bdd.sqlite
 data/*/bdd.sqlite.tmp
 data/*/bdd.sqlite.*.tmp
 dist/
+dist-rc*/
 build/
 release/
