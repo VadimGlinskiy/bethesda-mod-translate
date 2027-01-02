@@ -52,6 +52,22 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "bmt_resume",
+        "description": "Discover a source and resume only an exact existing project; return diagnostics and scoped progress without creating or updating work.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["game", "source_path", "source_kind"],
+            "properties": {
+                "game": {"type": "string"},
+                "source_path": {"type": "string"},
+                "source_kind": {"type": "string", "enum": ["xml", "plugin"]},
+                "work_root": {"type": "string"},
+                "only": {"type": "array", "items": {"type": "string"}},
+                "read_only": {"type": "boolean"},
+            },
+        },
+    },
+    {
         "name": "bmt_project_open",
         "description": "Open one active translation project on this MCP session.",
         "inputSchema": {
@@ -353,6 +369,84 @@ class McpStdioServer:
         raw = self._worker_out.getvalue().strip()
         return json.loads(raw) if raw else {"ok": False, "error": {"code": "internal_error", "message": "empty worker response"}}
 
+    def _resume_project(self, args: dict[str, Any]) -> dict[str, Any]:
+        discovery_args = {
+            key: args[key]
+            for key in ("game", "source_path", "source_kind", "work_root")
+            if key in args
+        }
+        work_root = str(discovery_args.get("work_root") or "").strip() or str(self.worker._default_work_root())
+        path_err = self._check_paths_allowed({"work_root": work_root})
+        if path_err:
+            return {"request_id": "mcp", "ok": False, "error": {"code": "forbidden_path", "message": path_err}}
+        discovery_args["work_root"] = work_root
+
+        discovery_response = self._call_worker("project.discover", discovery_args)
+        if not discovery_response.get("ok"):
+            return discovery_response
+
+        discovery = discovery_response.get("result")
+        if not isinstance(discovery, dict):
+            return {"request_id": "mcp", "ok": False, "error": {"code": "internal_error", "message": "project.discover returned no result"}}
+
+        path_err = self._check_paths_allowed({"work_root": discovery.get("work_root", "")})
+        if path_err:
+            return {"request_id": "mcp", "ok": False, "error": {"code": "forbidden_path", "message": path_err}}
+
+        if discovery.get("status") != "resume_project":
+            return {
+                "request_id": "mcp",
+                "ok": True,
+                "session_id": discovery_response.get("session_id"),
+                "generation": discovery_response.get("generation", 0),
+                "result": {"status": discovery.get("status"), "opened": False, "discovery": discovery},
+            }
+
+        resume_work_dir = str(discovery.get("resume_work_dir") or "").strip()
+        if not resume_work_dir:
+            return {"request_id": "mcp", "ok": False, "error": {"code": "internal_error", "message": "project.discover returned no resume_work_dir"}}
+        path_err = self._check_paths_allowed({"work_dir": resume_work_dir})
+        if path_err:
+            return {"request_id": "mcp", "ok": False, "error": {"code": "forbidden_path", "message": path_err}}
+
+        open_args: dict[str, Any] = {
+            "work_dir": resume_work_dir,
+            "game": args["game"],
+            "read_only": bool(args.get("read_only", False)),
+        }
+        if str(args["source_kind"]).strip().casefold() == "xml":
+            open_args["xml_path"] = args["source_path"]
+        if "only" in args:
+            open_args["only"] = args["only"]
+
+        project_response = self._call_worker("project.open", open_args)
+        if not project_response.get("ok"):
+            return project_response
+
+        doctor_response = self._call_worker("doctor", {"game": args["game"]})
+        if not doctor_response.get("ok"):
+            return doctor_response
+
+        progress_args = {"only": args["only"]} if "only" in args else {}
+        progress_response = self._call_worker("progress", progress_args)
+        if not progress_response.get("ok"):
+            return progress_response
+
+        return {
+            "request_id": "mcp",
+            "ok": True,
+            "session_id": progress_response.get("session_id"),
+            "generation": progress_response.get("generation", 0),
+            "result": {
+                "status": "resumed",
+                "opened": True,
+                "discovery": discovery,
+                "project": project_response.get("result"),
+                "doctor": doctor_response.get("result"),
+                "progress": progress_response.get("result"),
+            },
+        }
+
     def handle_line(self, line: str) -> None:
         raw = line.strip()
         if not raw:
@@ -416,7 +510,7 @@ class McpStdioServer:
                 })
                 return
             w_method = _TOOL_TO_METHOD.get(name)
-            if w_method is None:
+            if name != "bmt_resume" and w_method is None:
                 self._emit({"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32602, "message": f"Unknown tool: {name}"}})
                 return
 
@@ -432,7 +526,11 @@ class McpStdioServer:
                 })
                 return
 
-            resp = self._call_worker(w_method, args)
+            if name == "bmt_resume":
+                resp = self._resume_project(args)
+            else:
+                assert w_method is not None
+                resp = self._call_worker(w_method, args)
             self._emit({
                 "jsonrpc": "2.0",
                 "id": msg_id,

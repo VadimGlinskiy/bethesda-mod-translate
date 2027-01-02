@@ -2,7 +2,7 @@
 
 One shared MCP toolset serves all six Bethesda games. Project tools receive the game profile explicitly.
 
-## Current Tools (20)
+## Current Tools (21)
 
 1. `bmt_engine_info` — handshake info, supported games, `default_work_dir`, `existing_work_projects`, capabilities.
 2. `bmt_project_inspect` — read-only discovery (`work_dir`, optional `xml_path`, `game`).
@@ -23,7 +23,8 @@ One shared MCP toolset serves all six Bethesda games. Project tools receive the 
 17. `bmt_task_submit` — submits inline `response` dict **or** `response_path`, supports `worker`, `op_id` (idempotent replay), and `next=true` (combined submit + next).
 18. `bmt_operation_status` — recovers persisted outcome of `op_id` after disconnect.
 19. `bmt_finalize` — pre-flight validated XML assembly (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
-20. `bmt_server_restart` — replies, then re-executes the current MCP process while keeping stdio open. Its in-memory project session resets and must be reopened; project files are not changed.
+20. `bmt_resume` — runs discovery and opens only an exact `resume_project` match. Returns `discovery`, `project`, `doctor`, and scoped `progress`; other discovery statuses return `opened=false` without changing the active project. Inputs: `game`, `source_path`, `source_kind`, optional `work_root`, `only`, `read_only` (defaults to `false`). It never creates or updates work.
+21. `bmt_server_restart` — replies, then re-executes the current MCP process while keeping stdio open. Its in-memory project session resets and must be reopened; project files are not changed.
 
 ## Lookup and task compatibility
 

@@ -28,6 +28,191 @@ def _call_json(srv: McpStdioServer, out: io.StringIO, msg_id: int, name: str, ar
 
 
 class TestMcpTop6(unittest.TestCase):
+    def test_mcp_resume_opens_exact_project_and_returns_diagnostics(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mcp_resume_") as temporary:
+            root = Path(temporary).resolve()
+            source = root / "Example.xml"
+            source.write_text(
+                '<DocumentElement><ESP><GRUP>INFO</GRUP><ID>00000001</ID><EDID>DialA</EDID>'
+                '<CHAMP>NAM1</CHAMP><INDEX>0</INDEX><STATUS>0</STATUS>'
+                '<ORIGINAL>Hello, friend.</ORIGINAL><TRADUIT></TRADUIT></ESP></DocumentElement>',
+                encoding="utf-8",
+            )
+            work_root = root / "work"
+            work = work_root / "Example"
+            out = io.StringIO()
+            srv = McpStdioServer(stdin=io.StringIO(), stdout=out, stderr=io.StringIO(), profiles=load_profiles_json())
+            srv.allowed_roots = [root]
+            is_err, started = _call_json(
+                srv,
+                out,
+                1,
+                "bmt_project_start",
+                {"game": "fallout4", "work_dir": str(work), "xml_path": str(source), "only": ["dialogue"]},
+            )
+            self.assertFalse(is_err, started)
+            _call_json(srv, out, 2, "bmt_project_close", {})
+
+            reply = _rpc(
+                srv,
+                out,
+                3,
+                "tools/call",
+                {"name": "bmt_resume", "arguments": {
+                    "game": "fallout4",
+                    "source_path": str(source),
+                    "source_kind": "xml",
+                    "work_root": str(work_root),
+                    "only": ["dialogue"],
+                }},
+            )
+            self.assertNotIn("error", reply, reply)
+            is_err = reply["result"]["isError"]
+            resumed = json.loads(reply["result"]["content"][0]["text"])
+            self.assertFalse(is_err, resumed)
+            result = resumed["result"]
+            self.assertEqual(result["status"], "resumed")
+            self.assertEqual(result["discovery"]["status"], "resume_project")
+            self.assertEqual(result["project"]["session"]["work_dir"], str(work))
+            self.assertFalse(result["project"]["session"]["read_only"])
+            self.assertEqual(result["doctor"]["game"], "fallout4")
+            self.assertEqual(result["progress"]["scope"]["effective"], ["dialogue"])
+
+    def test_mcp_resume_never_opens_non_exact_discovery_results(self) -> None:
+        for status in ("ambiguous", "not_found"):
+            with self.subTest(status=status):
+                out = io.StringIO()
+                srv = McpStdioServer(stdin=io.StringIO(), stdout=out, stderr=io.StringIO(), profiles=load_profiles_json())
+                calls: list[str] = []
+
+                def discover_only(method: str, _params: dict) -> dict:
+                    calls.append(method)
+                    return {
+                        "request_id": "mcp",
+                        "ok": True,
+                        "session_id": "resume-test",
+                        "generation": 0,
+                        "result": {"status": status, "candidates": []},
+                    }
+
+                srv._call_worker = discover_only  # type: ignore[method-assign]
+                is_err, body = _call_json(
+                    srv,
+                    out,
+                    1,
+                    "bmt_resume",
+                    {"game": "fallout4", "source_path": "source.xml", "source_kind": "xml"},
+                )
+
+                self.assertFalse(is_err, body)
+                self.assertEqual(body["result"]["status"], status)
+                self.assertFalse(body["result"]["opened"])
+                self.assertEqual(calls, ["project.discover"])
+
+    def test_mcp_resume_applies_allowed_root_guard(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mcp_resume_guard_") as temporary:
+            root = Path(temporary).resolve()
+            allowed = root / "allowed"
+            outside = root / "outside" / "Example.xml"
+            allowed.mkdir()
+            outside.parent.mkdir()
+            out = io.StringIO()
+            srv = McpStdioServer(stdin=io.StringIO(), stdout=out, stderr=io.StringIO(), profiles=load_profiles_json())
+            srv.allowed_roots = [allowed]
+
+            is_err, body = _call_json(
+                srv,
+                out,
+                1,
+                "bmt_resume",
+                {
+                    "game": "fallout4",
+                    "source_path": str(outside),
+                    "source_kind": "xml",
+                    "work_root": str(allowed),
+                },
+            )
+
+            self.assertTrue(is_err, body)
+            self.assertIn("forbidden_path", body["error"]["code"])
+
+    def test_mcp_resume_checks_discovered_project_against_allowed_roots(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mcp_resume_discovered_guard_") as temporary:
+            root = Path(temporary).resolve()
+            allowed = root / "allowed"
+            outside_work = root / "outside" / "Example"
+            allowed.mkdir()
+            outside_work.parent.mkdir()
+            source = allowed / "Example.xml"
+            source.write_text("<DocumentElement/>", encoding="utf-8")
+            out = io.StringIO()
+            srv = McpStdioServer(stdin=io.StringIO(), stdout=out, stderr=io.StringIO(), profiles=load_profiles_json())
+            srv.allowed_roots = [allowed]
+            calls: list[str] = []
+
+            def discover_outside_work(method: str, _params: dict) -> dict:
+                calls.append(method)
+                return {
+                    "request_id": "mcp",
+                    "ok": True,
+                    "session_id": "resume-test",
+                    "generation": 0,
+                    "result": {"status": "resume_project", "resume_work_dir": str(outside_work)},
+                }
+
+            srv._call_worker = discover_outside_work  # type: ignore[method-assign]
+            is_err, body = _call_json(
+                srv,
+                out,
+                1,
+                "bmt_resume",
+                {
+                    "game": "fallout4",
+                    "source_path": str(source),
+                    "source_kind": "xml",
+                    "work_root": str(allowed),
+                },
+            )
+
+            self.assertTrue(is_err, body)
+            self.assertEqual(body["error"]["code"], "forbidden_path")
+            self.assertEqual(calls, ["project.discover"])
+
+    def test_mcp_resume_checks_default_work_root_before_discovery(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mcp_resume_default_root_guard_") as temporary:
+            root = Path(temporary).resolve()
+            allowed = root / "allowed"
+            allowed.mkdir()
+            source = allowed / "Example.xml"
+            source.write_text("<DocumentElement/>", encoding="utf-8")
+            out = io.StringIO()
+            srv = McpStdioServer(stdin=io.StringIO(), stdout=out, stderr=io.StringIO(), profiles=load_profiles_json())
+            srv.allowed_roots = [allowed]
+            calls: list[str] = []
+
+            def discover_if_called(method: str, _params: dict) -> dict:
+                calls.append(method)
+                return {
+                    "request_id": "mcp",
+                    "ok": True,
+                    "session_id": "resume-test",
+                    "generation": 0,
+                    "result": {"status": "not_found"},
+                }
+
+            srv._call_worker = discover_if_called  # type: ignore[method-assign]
+            is_err, body = _call_json(
+                srv,
+                out,
+                1,
+                "bmt_resume",
+                {"game": "fallout4", "source_path": str(source), "source_kind": "xml"},
+            )
+
+            self.assertTrue(is_err, body)
+            self.assertEqual(body["error"]["code"], "forbidden_path")
+            self.assertEqual(calls, [])
+
     def test_mcp_work_discover_selects_highest_numeric_revision(self) -> None:
         with tempfile.TemporaryDirectory(prefix="mcp_work_discover_") as temporary:
             root = Path(temporary).resolve()
@@ -161,10 +346,11 @@ class TestMcpTop6(unittest.TestCase):
 
         tl = _rpc(srv, out, 1, "tools/list", {})
         names = [t["name"] for t in tl["result"]["tools"]]
-        self.assertEqual(len(names), 20)
+        self.assertEqual(len(names), 21)
         for expected in (
             "bmt_project_start",
             "bmt_work_discover",
+            "bmt_resume",
             "bmt_estimate",
             "bmt_update_preview",
             "bmt_update",
