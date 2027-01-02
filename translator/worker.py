@@ -262,6 +262,29 @@ class WorkerServer:
                 requested=call_scope if call_scope is not None else sess.only_scope,
                 effective=eff_scope,
             )
+        audit_args = [
+            "audit-policy",
+            "--work",
+            str(sess.work_dir),
+            "--json",
+            "--limit",
+            "1",
+        ]
+        if eff_scope is not None:
+            audit_args.extend(["--only", ",".join(eff_scope)])
+        audit = self._invoke_cli(audit_args)
+        audit_data = audit.get("data")
+        if audit["returncode"] == 0 and isinstance(audit_data, dict):
+            out["policy_blockers"] = {
+                "effective_only": audit_data.get("effective_only"),
+                "total_violations": int(audit_data.get("total_violations") or 0),
+                "by_rule": audit_data.get("by_rule") or {},
+                "by_file": audit_data.get("by_file") or {},
+            }
+        else:
+            out["policy_blockers"] = {
+                "error": audit.get("error") or audit_data or "policy audit failed",
+            }
         return out
 
     def _doctor(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -460,6 +483,15 @@ class WorkerServer:
                 limit = max(1, min(200, int(50 if raw_limit is None else raw_limit)))
             except (TypeError, ValueError):
                 limit = 50
+            raw_offset = params.get("offset", 0)
+            try:
+                if isinstance(raw_offset, bool):
+                    raise ValueError
+                offset = int(raw_offset)
+                if offset < 0:
+                    raise ValueError
+            except (TypeError, ValueError) as exc:
+                raise WorkerError("bad_request", "offset must be a non-negative integer") from exc
             items: list[dict[str, Any]] = []
             total = 0
             if target.is_file():
@@ -468,21 +500,24 @@ class WorkerServer:
                         line = line.strip()
                         if not line:
                             continue
-                        total += 1
-                        if len(items) < limit:
+                        if total >= offset and len(items) < limit:
                             try:
                                 obj = json.loads(line)
                                 items.append(obj if isinstance(obj, dict) else {"raw": obj})
                             except ValueError:
                                 items.append({"raw": line})
+                        total += 1
                 except OSError:
                     pass
+            next_offset = offset + len(items) if offset + len(items) < total else None
             return {
                 **res,
                 "file_path": str(target),
                 "items": items,
                 "total": total,
-                "truncated": total > len(items),
+                "offset": offset,
+                "next_offset": next_offset,
+                "truncated": next_offset is not None,
             }
         if action == "import":
             if sess.read_only:
@@ -509,6 +544,18 @@ class WorkerServer:
                 args.extend(["--rule", rule])
             if enqueue:
                 args.append("--enqueue")
+            try:
+                from translator.scope_filter import ScopeError, normalize_only_scope, narrow_scope
+                call_scope = (
+                    normalize_only_scope(params.get("only"), present=True)
+                    if "only" in params
+                    else None
+                )
+                eff_scope = narrow_scope(sess.only_scope, call_scope)
+            except ScopeError as exc:
+                raise WorkerError(exc.code, exc.message) from exc
+            if eff_scope is not None:
+                args.extend(["--only", ",".join(eff_scope)])
             raw_limit = params.get("limit")
             if raw_limit is not None:
                 try:
@@ -601,6 +648,44 @@ class WorkerServer:
         if eff_scope is not None:
             args.extend(["--only", ",".join(eff_scope)])
         res = self._invoke_cli(args)
+        data = res.get("data")
+        if (
+            isinstance(data, dict)
+            and data.get("state") == "blocked"
+            and data.get("stop_reason") == "invalid_records_in_outputs"
+        ):
+            audit_args = [
+                "audit-policy",
+                "--work",
+                str(sess.work_dir),
+                "--json",
+                "--enqueue",
+                "--limit",
+                "50",
+            ]
+            if eff_scope is not None:
+                audit_args.extend(["--only", ",".join(eff_scope)])
+            audit = self._invoke_cli(audit_args)
+            audit_data = audit.get("data")
+            if audit["returncode"] == 0 and isinstance(audit_data, dict):
+                if int(audit_data.get("total_violations") or 0) > 0:
+                    data.update({
+                        "state": "review_required",
+                        "stop_reason": "policy_repair_pending",
+                        "review_count": int(audit_data["total_violations"]),
+                        "policy_repair": audit_data,
+                        "next_action": {
+                            "action": "review_items",
+                            "tool": "bmt_review_items",
+                            "work": str(sess.work_dir),
+                            "review_file": str(audit_data.get("review_log") or ""),
+                            "arguments": {"action": "export", "limit": 200, "offset": 0},
+                        },
+                    })
+                else:
+                    data["policy_repair_error"] = "output validation failed but policy audit found no repairable rows"
+            else:
+                data["policy_repair_error"] = audit.get("error") or audit_data
         if eff_scope is not None and isinstance(res.get("data"), dict):
             res["data"].setdefault("effective_only", list(eff_scope))
         return self._attach_inline_task_payload(res) if params.get("inline", True) else res

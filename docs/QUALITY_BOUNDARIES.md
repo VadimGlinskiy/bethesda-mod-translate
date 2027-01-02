@@ -27,14 +27,16 @@
 Если новое правило проверки (например, запрет обсценной лексики) сработало на уже принятых строках в закрытых чанках (`DONE`) или в `out/_bdd_auto.json`, целые чанки не переоткрываются:
 
 1. **Поиск (read-only или постановка в очередь):**
-   - MCP / Worker: `bmt_review_items(action="audit_policy", rule="explicit_profanity", enqueue=false|true, limit=50)` (при `enqueue=true` требуется сессия `read_only=false`).
-   - CLI: `python bethesda_translate.py --game <game> audit-policy --work "<work>" [--rule explicit_profanity] [--enqueue] [--json]`.
+   - MCP / Worker: `bmt_review_items(action="audit_policy", rule="explicit_profanity", enqueue=false|true, limit=50, only=[...])` (при `enqueue=true` требуется сессия `read_only=false`).
+   - CLI: `python bethesda_translate.py --game <game> audit-policy --work "<work>" [--rule explicit_profanity] [--enqueue] [--only dialogue] [--json]`.
    - Каждая запись получает `origin` (`chunk`, `bdd_auto`, `tm_auto`, `update_auto`), `errors`, `orig_sha256` и при `enqueue=true` атомарно дописывается в `reports/review.jsonl` со статусом `blocked` без дублей.
 2. **Точечное исправление:**
    - Исправленные строки передаются через `bmt_review_items(action="import", items=[...])` или CLI `import-review` с полем `proposed_translation` (и исходным `idx`, `orig_sha256`, `source_xml_sha256`).
    - Движок повторно валидирует каждую строку, отклоняя варианты с оставшимися ошибками.
    - Для обычных чанков перепубликуется валидированное состояние из SQLite; для автозаполненных файлов без полных строк в `state.records` (например, `out/_bdd_auto.json`) сохраняется резервная копия в `state/backups/pre_policy_repair/` и атомарно обновляются только указанные ключи.
-   - Исходный XML, остальные принятые строки и база `data/<game>/bdd.sqlite` не изменяются; в `reports/review.jsonl` исправленные записи помечаются как `resolved`.
+    - Исходный XML, остальные принятые строки и база `data/<game>/bdd.sqlite` не изменяются; в `reports/review.jsonl` исправленные записи помечаются как `resolved`.
+   - `bmt_task_next` автоматически запускает scoped enqueue при блокировке из-за нарушений уже принятых выходных строк и возвращает `state="review_required"` с действием `bmt_review_items(action="export")`. После `import` повторный запрос перепроверяет записи и продолжает очередь.
+   - `bmt_progress` показывает число policy-блокеров в `policy_blockers`, ограниченное эффективным `only` scope; аудит read-only и не ставит записи в очередь.
 
 ## Правило после сборки
 После `bmt_finalize` итоговый XML всегда передаётся в `mod-translation-qa` с соответствующим профилем игры и `bdd.sqlite`. Автоматическая замена смысла по одному словарному совпадению запрещена.

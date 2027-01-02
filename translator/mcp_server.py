@@ -171,7 +171,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "bmt_review_items",
-        "description": "Export pending review items, import inline/file review decisions, or audit_policy to flag/enqueue already-accepted out/*.json rows violating current rules.",
+        "description": "Export pending review items, import inline/file review decisions, or audit_policy to flag/enqueue accepted output violations, optionally scoped by category.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -179,8 +179,10 @@ TOOLS: list[dict[str, Any]] = [
                 "file_path": {"type": "string"},
                 "items": {"type": "array", "items": {"type": "object"}},
                 "limit": {"type": "integer"},
+                "offset": {"type": "integer"},
                 "rule": {"type": "string"},
                 "enqueue": {"type": "boolean"},
+                "only": {"type": "array", "items": {"type": "string", "enum": ["entity", "script", "quest", "book", "dialogue"]}},
             },
         },
     },

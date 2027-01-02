@@ -1145,6 +1145,7 @@ def build_progress_snapshot(
     *,
     chunk_name: str | None = None,
     loaded: tuple[dict[str, Any], dict[str, Any], list, ProjectState] | None = None,
+    only_scope: tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
     if loaded is not None:
         manifest, registry, esps, state = loaded
@@ -1187,6 +1188,22 @@ def build_progress_snapshot(
         review_error = str(ex)
 
     units = _ordered_work_units(manifest, registry)
+    if only_scope is not None:
+        kind_by_idx = {
+            idx: unit["kind"]
+            for unit in units
+            for idx in unit["expected_indices"]
+        }
+        scoped_invalid_by_file = {}
+        for rel_f, bad_map in invalid_by_file.items():
+            scoped_bad = {
+                idx: errors
+                for idx, errors in bad_map.items()
+                if kind_by_idx.get(int(idx)) in only_scope
+            }
+            if scoped_bad:
+                scoped_invalid_by_file[rel_f] = scoped_bad
+        invalid_by_file = scoped_invalid_by_file
     ready_units = [
         u for u in units
         if any(idx not in valid_merged for idx in u['expected_indices'])
@@ -1335,6 +1352,8 @@ def build_progress_snapshot(
         'glossary_issue_count': len(glossary_issues),
         **({'glossary_issues': glossary_issues[:25]} if glossary_issues else {}),
         'blocked_count': blocked_count,
+        'blocked_detail_count': sum(len(v) for v in invalid_by_file.values()),
+        'blocked_details_truncated': sum(len(v) for v in invalid_by_file.values()) > len(blocked_details),
         'stop_reason': stop_reason,
         **({'blocked_details': blocked_details} if blocked_details else {}),
         'next_action': next_action,
@@ -1496,7 +1515,7 @@ def _issue_next_task(
             }
 
     # Check blockers / reviews first (reusing already-loaded project context!)
-    snapshot = build_progress_snapshot(tool, work_dir, loaded=loaded)
+    snapshot = build_progress_snapshot(tool, work_dir, loaded=loaded, only_scope=only_scope)
     if snapshot['blocked_count'] > 0:
         blk_resp: dict[str, Any] = {
             'schema_version': 1,

@@ -3985,6 +3985,7 @@ def cmd_audit_policy(args):
         rule=getattr(args, 'rule', None),
         enqueue=bool(getattr(args, 'enqueue', False)),
         limit=int(getattr(args, 'limit', 50) or 50),
+        only=getattr(args, 'only', None),
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if result['total_violations'] > 0 and not getattr(args, 'enqueue', False) and not getattr(args, 'json', False):
@@ -5368,6 +5369,7 @@ def main():
     audit_pol.add_argument('--rule', default=None, help='optional rule code filter, e.g. explicit_profanity')
     audit_pol.add_argument('--enqueue', action='store_true', help='append newly flagged items to reports/review.jsonl')
     audit_pol.add_argument('--limit', type=int, default=50)
+    audit_pol.add_argument('--only', default=None, help='temporary category filter (comma-separated)')
     audit_pol.add_argument('--json', action='store_true')
 
     bsample = sub.add_parser('blind-sample', help='generate a blind A-vs-B QA sample with fixed seed')

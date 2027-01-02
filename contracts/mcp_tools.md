@@ -10,16 +10,16 @@ One shared MCP toolset serves all six Bethesda games. Project tools receive the 
 4. `bmt_project_open` — opens one active project on the session (`work_dir`, `xml_path`, `game`, `read_only`, optional temporary `only` filter array).
 5. `bmt_project_start` — prepares/starts a project (supports optional `only` filter) and opens it (`game`, `work_dir`, `xml_path`, `only`, `read_only`).
 6. `bmt_project_close` — closes active project and invalidates previous `generation`.
-7. `bmt_progress` — read-only progress snapshot including per-category statuses (`complete`, `in_progress`, `pending`, `blocked_review`) and optional temporary `only` summary.
+7. `bmt_progress` — read-only progress snapshot including per-category statuses (`complete`, `in_progress`, `pending`, `blocked_review`), optional temporary `only` summary, and scoped `policy_blockers`.
 8. `bmt_doctor` — read-only engine diagnostics (`source_of_truth`, BDD status, stale `*.tmp` files).
 9. `bmt_estimate` — read-only volume estimate for a mod XML without starting a project (`game`, `xml_path`).
 10. `bmt_update_preview` — read-only diff preview of a new mod XML against a previous work directory (`game`, `xml_path`, `previous_work`).
 11. `bmt_update` — create or resume a new XML work revision, carrying validated unchanged translations and glossary decisions from the previous work directory. Returns the new `target_work` and update report (`game`, `xml_path`, `previous_work`, optional `new_work_dir`, optional `only`).
 12. `bmt_glossary_lookup` — bounded pointwise or batched (<= 20) lookup in glossary and/or official game BDD (`query`/`queries`, `source`: `glossary|bdd|all`, `mode`: `auto|exact|examples|full`, `limit<=50`).
 13. `bmt_glossary_review` — inspect or approve/resolve glossary term or component decisions (`kind`, `action`, `issue_id`/`component_id`, `translation`, `forms`, `author`, `reason`).
-14. `bmt_review_items` — export pending review items (with inline `items`), import inline/file review decisions (`proposed_translation`), or run `audit_policy` to scan accepted `out/*.json` rows and optionally enqueue violations into `reports/review.jsonl` (`action`: `export|import|audit_policy`, `file_path`, `items`, `rule`, `enqueue`, `limit`).
+14. `bmt_review_items` — export pending review items (with inline `items`, `limit`, `offset`, `next_offset`), import inline/file review decisions (`proposed_translation`), or run scoped `audit_policy` to scan accepted `out/*.json` rows and optionally enqueue violations into `reports/review.jsonl` (`action`: `export|import|audit_policy`, `file_path`, `items`, `rule`, `enqueue`, `limit`, `only`).
 15. `bmt_verify_output` — verify `out/*.json` chunks and optional final output XML for the active project (`xml_path`, `output_path`).
-16. `bmt_task_next` — issues next translation task (`pack_scenes`, `inline`, `worker`).
+16. `bmt_task_next` — issues next translation task (`pack_scenes`, `inline`, `worker`, temporary `only`). If accepted output violates current validation rules, it idempotently enqueues scoped repairs and returns `state="review_required"` with `next_action.action="review_items"` instead of issuing a translation task.
 17. `bmt_task_submit` — submits inline `response` dict **or** `response_path`, supports `worker`, `op_id` (idempotent replay), and `next=true` (combined submit + next).
 18. `bmt_operation_status` — recovers persisted outcome of `op_id` after disconnect.
 19. `bmt_finalize` — pre-flight validated XML assembly (`xml_path`, `output_path`, `dry_run`, `allow_partial`).
@@ -28,7 +28,7 @@ One shared MCP toolset serves all six Bethesda games. Project tools receive the 
 
 - Open a project first. `bmt_glossary_lookup` defaults to `source="glossary"` and `mode="full"`. For routine translation request `source="all"` and `mode="auto"` explicitly. Use `source="bdd"` for official localization only. Pass either `query` or up to 20 `queries`. Optional `grup` and `champ` apply to the entire batch and rank matching BDD contexts first.
 - `exact` restricts BDD results to exact matches. `auto` also considers normalized matches and falls back to broader search when neither exists. `examples` and `full` allow broader results. Inspect the returned status before treating an empty result as a missing term.
-- `only` is a project-start option. `bmt_task_next` cannot narrow a wider queue by category. `bmt_project_start` already opens the project. Check progress before continuing existing work.
+- `only` can temporarily narrow `bmt_project_open`, `bmt_task_next`, `bmt_progress`, and policy audits without changing `manifest.json` or `project_id`. `bmt_project_start` already opens the project.
 - Use only parameters advertised by the connected server. `compact_ack` is a Worker option outside the current MCP input schema. If `mode` is missing from the lookup schema after an upgrade, check the configured executable and reconnect the client.
 
 ## Payload Delivery Tiers

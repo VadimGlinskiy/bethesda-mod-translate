@@ -111,18 +111,30 @@ def scan_accepted_policy_violations(
     rule: str | None = None,
     enqueue: bool = False,
     limit: int = 50,
+    only: Any = None,
 ) -> dict[str, Any]:
     """Scan accepted ``out/*.json`` entries for validation errors without mutating DONE chunks.
 
-    When ``enqueue=True``, appends only newly flagged entries to
-    ``reports/review.jsonl`` with ``status="blocked"`` so ``export-review`` and
-    ``import-review`` / ``bmt_review_items`` can repair them row by row.
+    When ``only`` is set, scan only indices assigned to those prepared work kinds.
+    When ``enqueue=True``, append only newly flagged entries to ``reports/review.jsonl``
+    with ``status="blocked"`` so review export/import can repair them row by row.
     """
     wd = Path(work_dir).resolve()
     manifest, registry, esps = agent_queue._load_project_context(tool, wd)
     source_sha = str(manifest.get("source_xml_sha256") or "")
     rule_filter = str(rule or "").strip() or None
     cap = max(1, min(500, int(limit or 50)))
+    from translator.scope_filter import normalize_only_scope, validate_scope_prepared
+    only_scope = normalize_only_scope(only, present=only is not None)
+    validate_scope_prepared(manifest, only_scope)
+    scoped_indices = None
+    if only_scope is not None:
+        scoped_indices = {
+            idx
+            for unit in agent_queue._ordered_work_units(manifest, registry)
+            if unit["kind"] in only_scope
+            for idx in unit["expected_indices"]
+        }
 
     violations: list[dict[str, Any]] = []
     by_origin: Counter[str] = Counter()
@@ -144,6 +156,8 @@ def scan_accepted_policy_violations(
                 continue
             idx = int(key_s)
             if idx < 0 or idx >= len(esps):
+                continue
+            if scoped_indices is not None and idx not in scoped_indices:
                 continue
             esp = esps[idx]
             errors, _warnings = tool._validate_record_translation(esp, value)
@@ -206,6 +220,7 @@ def scan_accepted_policy_violations(
         "ok": True,
         "work_dir": str(wd),
         "rule_filter": rule_filter,
+        "effective_only": list(only_scope) if only_scope is not None else None,
         "total_violations": len(violations),
         "by_origin": dict(sorted(by_origin.items())),
         "by_rule": dict(sorted(by_rule.items())),

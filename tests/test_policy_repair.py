@@ -97,7 +97,7 @@ class PolicyRepairTests(unittest.TestCase):
         # Simulate a closed DONE chunk containing an old profane translation.
         chunk_rel = next(
             k for k, v in reg["outputs"].items()
-            if not Path(k).name.startswith("_") and v.get("chunk")
+            if not Path(k).name.startswith("_") and v.get("chunk") and 2 in v.get("expected_indices", [])
         )
         chunk_name = Path(chunk_rel).stem
         chunk_file = work / chunk_rel
@@ -139,6 +139,11 @@ class PolicyRepairTests(unittest.TestCase):
                 self.assertEqual(ro["total_violations"], 2)
                 self.assertEqual(ro["by_origin"], {"bdd_auto": 1, "chunk": 1})
                 self.assertFalse((work / "reports" / "review.jsonl").exists())
+                limited = scan_accepted_policy_violations(
+                    eet_tool_impl, work, rule="explicit_profanity", enqueue=False, limit=1
+                )
+                self.assertEqual(len(limited["items"]), 1)
+                self.assertTrue(limited["truncated"])
 
                 # Enqueue is idempotent.
                 eq1 = scan_accepted_policy_violations(eet_tool_impl, work, rule="explicit_profanity", enqueue=True)
@@ -217,11 +222,12 @@ class PolicyRepairTests(unittest.TestCase):
             )
             ro_scan = _rpc(
                 srv, out, 3, "tools/call",
-                {"name": "bmt_review_items", "arguments": {"action": "audit_policy", "rule": "explicit_profanity", "enqueue": False}},
+                {"name": "bmt_review_items", "arguments": {"action": "audit_policy", "rule": "explicit_profanity", "enqueue": False, "only": ["dialogue"]}},
             )
             self.assertFalse(ro_scan["result"]["isError"], ro_scan)
             payload = json.loads(ro_scan["result"]["content"][0]["text"])
             self.assertEqual(payload["result"]["total_violations"], 2)
+            self.assertEqual(payload["result"]["effective_only"], ["dialogue"])
 
             ro_enq = _rpc(
                 srv, out, 4, "tools/call",
@@ -229,6 +235,105 @@ class PolicyRepairTests(unittest.TestCase):
             )
             self.assertTrue(ro_enq["result"]["isError"])
             self.assertIn("read_only", ro_enq["result"]["content"][0]["text"])
+
+    def test_mcp_task_next_enqueues_scoped_policy_repairs_and_progress_reports_them(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="bmt_policy_task_next_") as td:
+            root = Path(td)
+            xml, work, _bdd = self._build_project(root)
+            bdd_auto = work / "out" / "_bdd_auto.json"
+            auto_rows = json.loads(bdd_auto.read_text(encoding="utf-8"))
+            auto_rows["0"] = "Сука!"
+            bdd_auto.write_text(json.dumps(auto_rows, ensure_ascii=False), encoding="utf-8")
+
+            out = io.StringIO()
+            srv = McpStdioServer(stdin=io.StringIO(), stdout=out, stderr=io.StringIO(), profiles=load_profiles_json())
+            srv.allowed_roots = [root.resolve()]
+            _rpc(srv, out, 1, "initialize", {})
+            opened = _rpc(
+                srv, out, 2, "tools/call",
+                {"name": "bmt_project_open", "arguments": {"work_dir": str(work), "xml_path": str(xml), "game": "oblivion", "read_only": False}},
+            )
+            self.assertFalse(opened["result"]["isError"], opened)
+
+            progress = _rpc(
+                srv, out, 3, "tools/call",
+                {"name": "bmt_progress", "arguments": {"only": ["dialogue"]}},
+            )
+            progress_payload = json.loads(progress["result"]["content"][0]["text"])["result"]
+            self.assertEqual(progress_payload["policy_blockers"]["total_violations"], 2)
+
+            nxt = _rpc(
+                srv, out, 4, "tools/call",
+                {"name": "bmt_task_next", "arguments": {"only": ["dialogue"], "pack_scenes": True, "inline": True}},
+            )
+            next_payload = json.loads(nxt["result"]["content"][0]["text"])["result"]["data"]
+            self.assertEqual(next_payload["state"], "review_required", next_payload)
+            self.assertEqual(next_payload["policy_repair"]["total_violations"], 2)
+            self.assertEqual(next_payload["policy_repair"]["enqueued"], 2)
+            self.assertEqual(next_payload["policy_repair"]["effective_only"], ["dialogue"])
+            self.assertEqual(len(next_payload["policy_repair"]["items"]), 2)
+            self.assertFalse(next_payload["policy_repair"]["truncated"])
+            self.assertEqual(next_payload["next_action"]["action"], "review_items")
+
+            repeated = _rpc(
+                srv, out, 5, "tools/call",
+                {"name": "bmt_task_next", "arguments": {"only": ["dialogue"], "pack_scenes": True, "inline": True}},
+            )
+            repeated_payload = json.loads(repeated["result"]["content"][0]["text"])["result"]["data"]
+            self.assertEqual(repeated_payload["policy_repair"]["enqueued"], 0)
+            self.assertEqual(repeated_payload["policy_repair"]["already_queued"], 2)
+
+            review_rows = [
+                json.loads(line)
+                for line in (work / "reports" / "review.jsonl").read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual({row["idx"] for row in review_rows}, {1, 2})
+
+            exported = _rpc(
+                srv, out, 6, "tools/call",
+                {"name": "bmt_review_items", "arguments": {"action": "export", "limit": 1, "offset": 0}},
+            )
+            first_page = json.loads(exported["result"]["content"][0]["text"])["result"]
+            self.assertEqual(first_page["total"], 2)
+            self.assertTrue(first_page["truncated"])
+            self.assertEqual(first_page["next_offset"], 1)
+            next_page = _rpc(
+                srv, out, 7, "tools/call",
+                {"name": "bmt_review_items", "arguments": {"action": "export", "limit": 1, "offset": 1}},
+            )
+            second_page = json.loads(next_page["result"]["content"][0]["text"])["result"]
+            self.assertEqual(second_page["items"][0]["idx"], 2)
+            self.assertIsNone(second_page["next_offset"])
+            exported_items = first_page["items"] + second_page["items"]
+            repairs = [
+                {
+                    "idx": row["idx"],
+                    "source_xml_sha256": row["source_xml_sha256"],
+                    "orig_sha256": row["orig_sha256"],
+                    "proposed_translation": "Проклятье.",
+                }
+                for row in exported_items
+            ]
+            imported = _rpc(
+                srv, out, 8, "tools/call",
+                {"name": "bmt_review_items", "arguments": {"action": "import", "items": repairs}},
+            )
+            self.assertFalse(imported["result"]["isError"], imported)
+
+            resumed = _rpc(
+                srv, out, 9, "tools/call",
+                {"name": "bmt_task_next", "arguments": {"only": ["dialogue"], "pack_scenes": True, "inline": True}},
+            )
+            resumed_payload = json.loads(resumed["result"]["content"][0]["text"])["result"]["data"]
+            self.assertNotEqual(resumed_payload["state"], "blocked", resumed_payload)
+
+            entity_progress = _rpc(
+                srv, out, 10, "tools/call",
+                {"name": "bmt_progress", "arguments": {"only": ["entity"]}},
+            )
+            entity_payload = json.loads(entity_progress["result"]["content"][0]["text"])["result"]
+            self.assertEqual(entity_payload["policy_blockers"]["total_violations"], 1)
 
 
 if __name__ == "__main__":

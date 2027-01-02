@@ -35,12 +35,12 @@ On error (worker stays alive for subsequent requests):
 - `project.start` — prepare and open a project with an optional `only` filter.
 - `estimate` / `update.preview` — estimate scope or compare an export with previous work.
 - `project.close` — closes active project and invalidates previous `generation`.
-- `progress` — read-only status of the active project.
+- `progress` — read-only status of the active project, including policy blockers for the effective category scope.
 - `doctor` — read-only environment/BDD/manifest health check.
 - `glossary.lookup` — query the open project or BDD. Pass `mode="auto"` for routine searches. See [lookup modes](mcp_tools.md#lookup-and-task-compatibility).
-- `glossary.review` / `review.items` — review glossary decisions, export/import project issues, and run `action="audit_policy"` (`rule`, `enqueue`, `limit`) to flag/enqueue violations in already-accepted `out/*.json` rows without reopening DONE chunks.
+- `glossary.review` / `review.items` — review glossary decisions, export/import project issues (`limit`, `offset` for export), and run scoped `action="audit_policy"` (`rule`, `enqueue`, `limit`, `only`) to flag/enqueue violations in already-accepted `out/*.json` rows without reopening DONE chunks.
 - `repair.stale_temp` — preview interrupted temporary files by default. Removal requires an explicit `dry_run=false` on a writable project.
-- `task.next` — delegates to in-process queue/CLI (`pack_scenes`, `inline`, `worker`).
+- `task.next` — delegates to in-process queue/CLI (`pack_scenes`, `inline`, `worker`, temporary `only`). Invalid accepted outputs are enqueued for scoped review and returned as `state="review_required"`.
 - `task.submit` — delegates to in-process submission (`task_id`, `response_path` / `response`, `op_id`, `next`). Worker clients can request `compact_ack=true` for a shorter acknowledgement.
 - `operation.status` — recover the outcome by `op_id` before retrying a submission.
 - `verify.output` — check output chunks and the assembled XML.
@@ -49,7 +49,7 @@ On error (worker stays alive for subsequent requests):
 - `session.pause` / `session.resume` / `session.cancel` — safe-boundary session flags.
 
 ## Temporary Category Filter (`only`)
-Pass an optional non-empty array `only` (e.g. `["book"]`, `["book", "quest"]`) on `project.open`, `progress`, `task.next`, or `task.submit`.
+Pass an optional non-empty array `only` (e.g. `["book"]`, `["book", "quest"]`) on `project.open`, `progress`, `task.next`, `task.submit`, or `review.items` policy audits.
 - Never modifies `manifest.json`, `project_id`, or prepared chunks.
 - `project.open` without `only` clears the session filter. Per-call `only` may only narrow the session scope.
 - Error codes: `invalid_scope` (null/empty/unknown), `scope_not_prepared` (category missing from `manifest.only_kinds`), `scope_mismatch` (attempt to widen session scope), `active_task_scope_conflict` (active task belongs to a different category).
